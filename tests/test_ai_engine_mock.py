@@ -18,9 +18,9 @@ from app.schemas import (
     CustomerInfo, CustomerTier, InboundRequest, PreprocessedContext,
     ProductInfo, RetrievedDocument, SimilarTicket, SourceChannel,
 )
-REAL_GET_CLIENT = ai_engine._get_client  # lưu hàm thật trước khi test thay bằng hàm giả
-ai_engine.time.sleep = lambda s: None  # không chờ thật khi retry
-ai_engine.time.sleep = lambda s: None  # không chờ thật khi retry
+REAL_GET_CLIENT = ai_engine._get_client  #
+ai_engine.time.sleep = lambda s: None 
+ai_engine.time.sleep = lambda s: None  
 
 # ---------- dữ liệu mẫu ----------
 RAW_EMAIL = "khach01@example.com"

@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 _PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 _SCHEMA_FILE = "ai_output_schema.json"
 
-MAX_RETRIES = 2  # 1 lần gọi đầu + tối đa 2 lần thử lại
-BACKOFF_BASE_SECONDS = 1.0  # chờ 1s, rồi 2s giữa các lần thử
+MAX_RETRIES = 2  
+BACKOFF_BASE_SECONDS = 1.0  
 
 
 class AIEngineError(Exception):
@@ -42,17 +42,16 @@ class AIUsage:
     retry_count: int
 
 
-# Lỗi chờ rồi thử lại có thể thành công.
+
 _RETRYABLE = (
     openai.APITimeoutError,
     openai.APIConnectionError,
     openai.RateLimitError,
     openai.InternalServerError,
-    json.JSONDecodeError,  # AI trả JSON hỏng hoặc bị cắt cụt
-    ValidationError,  # AI trả JSON không khớp AIAnalysisOutput
+    json.JSONDecodeError, 
+    ValidationError,  
 )
 
-# Lỗi thử lại cũng vô ích (sai key, sai model, schema bị từ chối...).
 _NON_RETRYABLE = (
     openai.AuthenticationError,
     openai.PermissionDeniedError,
@@ -91,8 +90,7 @@ def _load_system_prompt() -> str:
 
 
 def _load_response_format() -> dict:
-    # ai_output_schema.json có dạng {"name", "strict", "schema"},
-    # đúng với trường "json_schema" mà OpenAI yêu cầu.
+
     return {"type": "json_schema", "json_schema": json.loads(_read_text(_SCHEMA_FILE))}
 
 
@@ -192,7 +190,6 @@ def analyze_request_with_usage(
             error_code = getattr(exc, "code", None)
             status_code = getattr(exc, "status_code", None)
 
-            # Credits and spend caps need an account-side change; retries cannot fix them.
             if isinstance(exc, openai.RateLimitError) and error_code in _QUOTA_ERROR_CODES:
                 raise AIEngineError(
                     f"OpenAI quota or spend limit reached (code={error_code})"
