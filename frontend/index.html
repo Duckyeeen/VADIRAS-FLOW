@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VADIRAS FLOW — Tiếp nhận Yêu cầu, Phân tích AI &amp; Quy trình</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header id="app-topbar" class="topbar"></header>
+  <section id="app-authbar" class="auth-bar"></section>
+
+  <main class="container">
+    <div class="grid-2">
+      <!-- Cột trái: Tạo yêu cầu mới + Tra cứu bộ nhớ tri thức -->
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <h2>1. Gửi yêu cầu mới (5 loại chuẩn)</h2>
+            <span class="badge badge-info">POST /api/v1/requests</span>
+          </div>
+          <form id="form-create-request">
+            <div class="form-row">
+              <label>Tiêu đề yêu cầu *</label>
+              <input id="req-title" required placeholder="VD: Lỗi 502 khi xuất báo cáo doanh thu PDF" />
+            </div>
+            <div class="form-inline">
+              <div class="form-row">
+                <label>Loại yêu cầu</label>
+                <select id="req-type">
+                  <option value="INCIDENT">INCIDENT (Sự cố / Lỗi)</option>
+                  <option value="CHANGE">CHANGE (Yêu cầu thay đổi)</option>
+                  <option value="SERVICE_REQUEST">SERVICE_REQUEST (Dịch vụ)</option>
+                  <option value="ONBOARDING">ONBOARDING (Khách hàng mới)</option>
+                  <option value="INTERNAL_TASK">INTERNAL_TASK (Nội bộ)</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label>Mức ưu tiên</label>
+                <select id="req-priority">
+                  <option value="P1_CRITICAL">P1_CRITICAL</option>
+                  <option value="P2_HIGH" selected>P2_HIGH</option>
+                  <option value="P3_MEDIUM">P3_MEDIUM</option>
+                  <option value="P4_LOW">P4_LOW</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>Mô tả chi tiết (có thể nhập thử email/SĐT giả để kiểm tra ẩn PII)</label>
+              <textarea id="req-desc" required placeholder="Mô tả triệu chứng, hệ thống ảnh hưởng..."></textarea>
+            </div>
+            <div class="form-row">
+              <label>Khóa chống gửi trùng (Idempotency-Key)</label>
+              <div style="display:flex;gap:8px;">
+                <input id="req-idem" class="mono" />
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-gen-idem">Tạo mới</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <button type="submit" class="btn">Gửi yêu cầu</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fill-incident">Điền mẫu Sự cố</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fill-change">Điền mẫu Thay đổi</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Tra cứu Bộ nhớ Tri thức (pgvector)</h2>
+            <span class="badge badge-info">GET /memory/search</span>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <input id="mem-query" value="đăng nhập lỗi 500" placeholder="Nhập từ khóa tiếng Việt..." style="flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:6px;" />
+            <button class="btn btn-sm" id="btn-mem-search">Tìm</button>
+          </div>
+          <div id="mem-results" class="muted">Bấm "Tìm" sau khi đăng nhập để kiểm chứng bộ nhớ tri thức có lọc quyền.</div>
+        </div>
+      </div>
+
+      <!-- Cột phải: Danh sách yêu cầu + Chi tiết + Phân tích AI + Chạy Temporal -->
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <h2>2. Danh sách Yêu cầu (Tự động cô lập theo quyền)</h2>
+            <button class="btn btn-sm btn-secondary" id="btn-refresh-requests">Làm mới</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Tiêu đề &amp; Ẩn PII</th>
+                  <th>Loại / Ưu tiên</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-requests">
+                <tr><td colspan="5" class="empty-state">Đăng nhập để tải danh sách yêu cầu.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="card-selected" style="display:none;">
+          <div class="card-header">
+            <h2 id="sel-req-heading">Chi tiết yêu cầu</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm" id="btn-run-analyze">Chạy 9 Trợ lý AI Phân tích</button>
+              <button class="btn btn-sm btn-secondary" id="btn-check-verify">Xem Xác minh</button>
+            </div>
+          </div>
+
+          <div id="sel-req-detail"></div>
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
+            <label class="muted" style="display:block;margin-bottom:6px;font-weight:700;">
+              3. Khởi chạy Quy trình trên Temporal (từ 5 mẫu đã ban hành):
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="sel-workflow-version" style="flex:1;min-width:240px;padding:7px 10px;border:1px solid var(--border);border-radius:6px;"></select>
+              <button class="btn btn-sm btn-success" id="btn-start-run">Khởi chạy Temporal Workflow</button>
+            </div>
+          </div>
+
+          <div id="ai-analysis-box" style="margin-top:14px;"></div>
+          <div id="verification-box" style="margin-top:14px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>4. Các Lượt chạy Quy trình gần nhất (Temporal Runs)</h2>
+            <button class="btn btn-sm btn-secondary" id="btn-refresh-runs">Làm mới</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Temporal Workflow ID</th>
+                  <th>Trạng thái</th>
+                  <th>Các bước (node_runs)</th>
+                  <th>Thời gian</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-runs">
+                <tr><td colspan="4" class="empty-state">Chưa có lượt chạy hoặc chưa đăng nhập.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="./api.js"></script>
+  <script>
+    let selectedRequest = null;
+    let publishedVersions = [];
+
+    function newIdemKey() {
+      return "ui-req-" + Math.random().toString(36).slice(2, 10);
+    }
+
+    document.getElementById("req-idem").value = newIdemKey();
+    document.getElementById("btn-gen-idem").onclick = () => {
+      document.getElementById("req-idem").value = newIdemKey();
+    };
+
+    document.getElementById("btn-fill-incident").onclick = () => {
+      document.getElementById("req-title").value = "Lỗi 500 khi xuất báo cáo doanh thu PDF";
+      document.getElementById("req-type").value = "INCIDENT";
+      document.getElementById("req-priority").value = "P1_CRITICAL";
+      document.getElementById("req-desc").value =
+        "Hệ thống báo cáo trả lỗi 500 từ 09:00. Liên hệ mẫu ops@example.com hoặc 0901234567 để kiểm tra tính năng che PII.";
+      document.getElementById("req-idem").value = newIdemKey();
+    };
+
+    document.getElementById("btn-fill-change").onclick = () => {
+      document.getElementById("req-title").value = "Tăng giới hạn kết nối PostgreSQL lên 250";
+      document.getElementById("req-type").value = "CHANGE";
+      document.getElementById("req-priority").value = "P2_HIGH";
+      document.getElementById("req-desc").value =
+        "Đề xuất nâng connection pool dịch vụ thanh toán trước đợt cao điểm. Cần duyệt qua cổng HITL 7 yếu tố.";
+      document.getElementById("req-idem").value = newIdemKey();
+    };
+
+    async function loadWorkflows() {
+      const sel = document.getElementById("sel-workflow-version");
+      if (!getAccessToken()) return;
+      try {
+        const res = await apiFetch("/api/v1/workflows");
+        publishedVersions = [];
+        for (const wf of res.items || []) {
+          const pub = (wf.versions || []).find((v) => v.status === "PUBLISHED");
+          if (pub) {
+            publishedVersions.push({
+              versionId: pub.id,
+              label: `[${wf.request_type}] ${wf.name} (${wf.code} v${pub.version_number})`,
+              requestType: wf.request_type,
+            });
+          }
+        }
+        sel.innerHTML = publishedVersions.length
+          ? publishedVersions.map((v) => `<option value="${escapeHtml(v.versionId)}">${escapeHtml(v.label)}</option>`).join("")
+          : `<option value="">Chưa có phiên bản PUBLISHED</option>`;
+      } catch (err) {
+        sel.innerHTML = `<option value="">Không đủ quyền xem danh sách quy trình (${err.status || ""})</option>`;
+      }
+    }
+
+    async function loadRequests() {
+      const tbody = document.getElementById("tbody-requests");
+      if (!getAccessToken()) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Hãy bấm "Đăng nhập" ở thanh trên để tải dữ liệu.</td></tr>`;
+        return;
+      }
+      try {
+        const data = await apiFetch("/api/v1/requests?page_size=25");
+        const items = data.items || [];
+        if (!items.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Chưa có yêu cầu nào trong phạm vi tài khoản này.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = items
+          .map(
+            (r) => `
+          <tr>
+            <td class="mono"><strong>${escapeHtml(r.request_number || r.id.slice(0, 8))}</strong></td>
+            <td>
+              <div><strong>${escapeHtml(r.title)}</strong></div>
+              <div class="muted">${escapeHtml((r.sanitized_description || r.description || "").slice(0, 110))}</div>
+              ${
+                (r.pii_redactions || []).length
+                  ? `<div style="margin-top:4px;"><span class="badge badge-warn">Đã che PII: ${escapeHtml(r.pii_redactions.join(", "))}</span></div>`
+                  : ""
+              }
+            </td>
+            <td>${statusBadge(r.request_type)}<br/>${statusBadge(r.priority)}</td>
+            <td>${statusBadge(r.status)}</td>
+            <td>
+              <button class="btn btn-sm btn-secondary" onclick="selectRequest('${escapeHtml(r.id)}')">Mở chi tiết</button>
+            </td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function selectRequest(reqId) {
+      try {
+        const detail = await apiFetch(`/api/v1/requests/${reqId}`);
+        selectedRequest = detail;
+        document.getElementById("card-selected").style.display = "block";
+        document.getElementById("sel-req-heading").textContent = `${detail.request_number || detail.id} — ${detail.title}`;
+        document.getElementById("ai-analysis-box").innerHTML = "";
+        document.getElementById("verification-box").innerHTML = "";
+
+        // Tự chọn mẫu quy trình khớp loại yêu cầu
+        const matched = publishedVersions.find((v) => v.requestType === detail.request_type);
+        if (matched) {
+          document.getElementById("sel-workflow-version").value = matched.versionId;
+        }
+
+        const msgs = (detail.messages || [])
+          .map(
+            (m) => `<li>${statusBadge(m.visibility)} <span>${escapeHtml(m.body)}</span> <span class="muted">(${formatDateTime(m.created_at)})</span></li>`
+          )
+          .join("");
+
+        document.getElementById("sel-req-detail").innerHTML = `
+          <div class="pill-list" style="margin-bottom:8px;">
+            ${statusBadge(detail.request_type)}
+            ${statusBadge(detail.priority)}
+            ${statusBadge(detail.status)}
+            ${(detail.pii_redactions || []).map((p) => `<span class="badge badge-warn">PII: ${escapeHtml(p)}</span>`).join("")}
+            ${(detail.injection_flags || []).map((f) => `<span class="badge badge-danger">Injection: ${escapeHtml(f)}</span>`).join("")}
+          </div>
+          <p><strong>Nội dung đã làm sạch:</strong> ${escapeHtml(detail.sanitized_description || detail.description)}</p>
+          ${msgs ? `<div class="muted"><strong>Trao đổi (đã lọc theo quyền xem):</strong><ul style="margin:6px 0 0 18px;padding:0;">${msgs}</ul></div>` : ""}
+        `;
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function loadRuns() {
+      const tbody = document.getElementById("tbody-runs");
+      if (!getAccessToken()) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Đăng nhập để xem lượt chạy Temporal.</td></tr>`;
+        return;
+      }
+      try {
+        const data = await apiFetch("/api/v1/workflow-runs?page_size=15");
+        const items = data.items || [];
+        if (!items.length) {
+          tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Chưa có lượt chạy nào. Chọn một yêu cầu phía trên và bấm "Khởi chạy Temporal Workflow".</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = items
+          .map(
+            (run) => `
+          <tr>
+            <td class="mono">
+              <a href="http://localhost:8080/namespaces/default/workflows/${encodeURIComponent(run.temporal_workflow_id)}" target="_blank" rel="noopener">
+                ${escapeHtml(run.temporal_workflow_id)}
+              </a>
+            </td>
+            <td>${statusBadge(run.status)}</td>
+            <td class="muted">${(run.node_runs || []).map((n) => `${escapeHtml(n.node_id)}:${escapeHtml(n.status)}`).join(" → ") || "Đang khởi tạo trên Worker..."}</td>
+            <td class="muted">${formatDateTime(run.created_at)}</td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    document.getElementById("form-create-request").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch("/api/v1/requests", {
+          method: "POST",
+          headers: { "Idempotency-Key": document.getElementById("req-idem").value || newIdemKey() },
+          body: {
+            title: document.getElementById("req-title").value,
+            description: document.getElementById("req-desc").value,
+            request_type: document.getElementById("req-type").value,
+            priority: document.getElementById("req-priority").value,
+          },
+        });
+        showToast(`Đã tiếp nhận yêu cầu ${res.request_number || res.id}!`, "ok");
+        await loadRequests();
+        await selectRequest(res.id);
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    };
+
+    document.getElementById("btn-run-analyze").onclick = async () => {
+      if (!selectedRequest) return;
+      const box = document.getElementById("ai-analysis-box");
+      box.innerHTML = `<div class="muted">Đang chạy nhóm 9 trợ lý AI phân tích...</div>`;
+      try {
+        const res = await apiFetch(`/api/v1/requests/${selectedRequest.id}/analyze`, { method: "POST" });
+        const traces = (res.agent_runs || [])
+          .map((a) => `<li><strong>${escapeHtml(a.role_code)}</strong>: ${statusBadge(a.status)} — ${escapeHtml(a.output_summary?.summary || a.output_summary?.decision_summary || "Hoàn tất")}</li>`)
+          .join("");
+        box.innerHTML = `
+          <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong>Kết quả Phân tích AI (${escapeHtml(res.provider)} / ${escapeHtml(res.model)})</strong>
+              <span class="badge badge-info">Độ tin cậy: ${(Number(res.confidence_score || 0) * 100).toFixed(0)}%</span>
+            </div>
+            <p style="margin:4px 0;">${escapeHtml(res.decision_summary)}</p>
+            ${traces ? `<ul style="margin:6px 0 0 18px;padding:0;font-size:12px;">${traces}</ul>` : ""}
+          </div>`;
+        showToast("Phân tích AI hoàn tất!", "ok");
+      } catch (err) {
+        box.innerHTML = `<div class="badge badge-danger">${escapeHtml(err.message)}</div>`;
+        showToast(err.message, "err");
+      }
+    };
+
+    document.getElementById("btn-start-run").onclick = async () => {
+      if (!selectedRequest) return;
+      const versionId = document.getElementById("sel-workflow-version").value;
+      if (!versionId) {
+        showToast("Vui lòng chọn một phiên bản quy trình PUBLISHED.", "err");
+        return;
+      }
+      try {
+        const run = await apiFetch("/api/v1/workflow-runs", {
+          method: "POST",
+          body: {
+            request_id: selectedRequest.id,
+            workflow_version_id: versionId,
+            trigger_input: { priority: selectedRequest.priority },
+            idempotency_key: `ui-run-${selectedRequest.id.slice(0, 8)}-${Date.now()}`,
+          },
+        });
+        showToast(`Đã khởi chạy Temporal Workflow: ${run.temporal_workflow_id}`, "ok");
+        await loadRuns();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    };
+
+    document.getElementById("btn-check-verify").onclick = async () => {
+      if (!selectedRequest) return;
+      const box = document.getElementById("verification-box");
+      try {
+        const res = await apiFetch(`/api/v1/requests/${selectedRequest.id}/verification`);
+        box.innerHTML = `<pre class="pre-box">${escapeHtml(JSON.stringify(res, null, 2))}</pre>`;
+      } catch (err) {
+        box.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`;
+      }
+    };
+
+    document.getElementById("btn-mem-search").onclick = async () => {
+      const q = document.getElementById("mem-query").value.trim();
+      const box = document.getElementById("mem-results");
+      if (!q) return;
+      try {
+        const res = await apiFetch(`/api/v1/memory/search?q=${encodeURIComponent(q)}&top_k=5`);
+        if (!res.hits || !res.hits.length) {
+          box.innerHTML = `<div class="empty-state">Không tìm thấy mục tri thức phù hợp.</div>`;
+          return;
+        }
+        box.innerHTML = res.hits
+          .map(
+            (h) => `
+          <div style="border-bottom:1px solid #e2e8f0;padding:8px 0;">
+            <div><strong>${escapeHtml(h.item.title)}</strong> <span class="badge badge-info">${h.score}</span> <span class="badge">${escapeHtml(h.item.provenance_ref || h.item.memory_class)}</span></div>
+            <div class="muted">${escapeHtml(h.item.content.slice(0, 150))}...</div>
+          </div>`
+          )
+          .join("");
+      } catch (err) {
+        box.innerHTML = `<div class="badge badge-danger">${escapeHtml(err.message)}</div>`;
+      }
+    };
+
+    document.getElementById("btn-refresh-requests").onclick = loadRequests;
+    document.getElementById("btn-refresh-runs").onclick = loadRuns;
+
+    async function refreshAll() {
+      await Promise.all([loadWorkflows(), loadRequests(), loadRuns()]);
+    }
+
+    initAppShell("index", refreshAll);
+    refreshAll();
+  </script>
+</body>
+</html>

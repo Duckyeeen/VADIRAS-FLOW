@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VADIRAS FLOW — Thống kê Vận hành, SLA, Chi phí &amp; Kiểm toán</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header id="app-topbar" class="topbar"></header>
+  <section id="app-authbar" class="auth-bar"></section>
+
+  <main class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <h2 style="margin:0;color:var(--navy);">Tổng quan Chỉ số Vận hành (7 API /api/v1/metrics/*)</h2>
+      <button class="btn btn-sm" id="btn-refresh-dashboard">Tải lại toàn bộ chỉ số</button>
+    </div>
+
+    <div class="grid-cards" id="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Trạng thái</div><div class="kpi-value">—</div><div class="kpi-sub">Đăng nhập tài khoản Quản lý / Quản trị để xem thống kê</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h2>9 Trợ lý AI Chuyên trách (`/api/v1/agents`)</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Vai trò</th><th>Tên hiển thị</th><th>Năng lực được cấp</th></tr></thead>
+            <tbody id="tbody-agents"><tr><td colspan="3" class="empty-state">Chưa tải dữ liệu.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Thống kê Chi phí AI &amp; Phòng ban</h2>
+        </div>
+        <div id="cost-dept-box" class="muted">Đăng nhập để tải chi tiết chi phí và phân bổ 6 phòng ban.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Nhật ký Kiểm toán Chỉ ghi thêm (`/api/v1/audit-logs`)</h2>
+        <span class="badge badge-info">Append-Only Audit Trail</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thời điểm</th>
+              <th>Hành động &amp; Tài nguyên</th>
+              <th>Quyết định Quy tắc</th>
+              <th>Kết quả</th>
+              <th>Correlation ID</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-audit">
+            <tr><td colspan="5" class="empty-state">Đăng nhập bằng tài khoản Quản trị hoặc Bảo mật (`admin` / `security`) để xem nhật ký kiểm toán.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="./api.js"></script>
+  <script>
+    async function loadDashboard() {
+      const kpiGrid = document.getElementById("kpi-grid");
+      const costBox = document.getElementById("cost-dept-box");
+      const tbodyAgents = document.getElementById("tbody-agents");
+      const tbodyAudit = document.getElementById("tbody-audit");
+
+      if (!getAccessToken()) {
+        kpiGrid.innerHTML = `<div class="kpi-card"><div class="kpi-label">Yêu cầu đăng nhập</div><div class="kpi-value">—</div><div class="kpi-sub">Chọn tài khoản admin@vadiras.local hoặc manager@vadiras.local</div></div>`;
+        return;
+      }
+
+      try {
+        const [ov, sla, auto, cost, depts] = await Promise.all([
+          apiFetch("/api/v1/metrics/overview"),
+          apiFetch("/api/v1/metrics/sla"),
+          apiFetch("/api/v1/metrics/automation"),
+          apiFetch("/api/v1/metrics/cost"),
+          apiFetch("/api/v1/metrics/departments"),
+        ]);
+
+        const totalReqs = ov.requests_total ?? ov.total_requests ?? 0;
+        const totalRuns = ov.workflow_runs_total ?? ov.total_workflow_runs ?? 0;
+        const slaVal = sla?.sla_compliance?.value != null ? `${(sla.sla_compliance.value * 100).toFixed(1)}%` : "—";
+        const autoRate = auto?.automation_rate?.value != null ? `${(auto.automation_rate.value * 100).toFixed(1)}%` : "0.0%";
+        const totalCostUsd = cost?.total_cost_usd != null ? `$${Number(cost.total_cost_usd).toFixed(5)}` : "$0.00000";
+
+        kpiGrid.innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Tổng Yêu cầu</div>
+            <div class="kpi-value">${totalReqs}</div>
+            <div class="kpi-sub">Lượt chạy Temporal: ${totalRuns}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Tuân thủ SLA</div>
+            <div class="kpi-value">${slaVal}</div>
+            <div class="kpi-sub">Đạt: ${sla?.breakdown?.met ?? 0} • Đang đúng hạn: ${sla?.breakdown?.on_track ?? 0}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Tỷ lệ Tự động hóa</div>
+            <div class="kpi-value">${autoRate}</div>
+            <div class="kpi-sub">Đo theo quy trình hoàn tất không cần xử lý tay</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Chi phí AI (USD)</div>
+            <div class="kpi-value">${totalCostUsd}</div>
+            <div class="kpi-sub">Tách bạch rõ nguồn thật / ước tính</div>
+          </div>
+        `;
+
+        costBox.innerHTML = `
+          <pre class="pre-box">${escapeHtml(JSON.stringify({ cost, departments: depts }, null, 2))}</pre>
+        `;
+      } catch (err) {
+        kpiGrid.innerHTML = `<div class="kpi-card"><div class="kpi-label">Không tải được thống kê</div><div class="kpi-sub">${escapeHtml(err.message)}</div></div>`;
+      }
+
+      try {
+        const agents = await apiFetch("/api/v1/agents");
+        tbodyAgents.innerHTML = (agents.items || [])
+          .map(
+            (a) => `
+          <tr>
+            <td class="mono"><strong>${escapeHtml(a.role_code)}</strong></td>
+            <td>${escapeHtml(a.display_name)}</td>
+            <td class="muted">${(a.capabilities || []).map((c) => escapeHtml(c.capability_code || c)).join(", ")}</td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        tbodyAgents.innerHTML = `<tr><td colspan="3" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+      }
+
+      try {
+        const logs = await apiFetch("/api/v1/audit-logs?page_size=20");
+        const items = logs.items || [];
+        tbodyAudit.innerHTML = items.length
+          ? items
+              .map(
+                (l) => `
+            <tr>
+              <td class="muted">${formatDateTime(l.occurred_at)}</td>
+              <td><strong>${escapeHtml(l.action)}</strong><div class="mono muted">${escapeHtml(l.resource)}</div></td>
+              <td>${statusBadge(l.policy_decision || "N/A")}</td>
+              <td>${statusBadge(l.outcome)}</td>
+              <td class="mono muted">${escapeHtml((l.correlation_id || "").slice(0, 14))}</td>
+            </tr>`
+              )
+              .join("")
+          : `<tr><td colspan="5" class="empty-state">Chưa có bản ghi kiểm toán nào.</td></tr>`;
+      } catch (err) {
+        tbodyAudit.innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    document.getElementById("btn-refresh-dashboard").onclick = loadDashboard;
+    initAppShell("dashboard", loadDashboard);
+    loadDashboard();
+  </script>
+</body>
+</html>
