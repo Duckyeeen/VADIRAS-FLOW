@@ -7,6 +7,9 @@ VÀ TRÌNH DIỄN CỤC BỘ, tuyệt đối không sử dụng làm mặc đị
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +29,14 @@ from app.modules.identity.models import (
     User,
     UserKind,
 )
+from app.modules.memory.embeddings import DeterministicEmbeddingProvider
+from app.modules.memory.models import (
+    MemoryClass,
+    MemoryItem,
+    MemoryReviewStatus,
+    MemoryVerificationStatus,
+)
+from app.modules.observability.models import SlaPolicy
 from app.modules.requests import intake
 from app.modules.requests.models import (
     ImpactLevel,
@@ -38,6 +49,36 @@ from app.modules.requests.models import (
     RequestStatus,
     RequestType,
     VisibilityLevel,
+)
+from app.modules.workflows.dsl.schemas import compute_graph_content_hash
+from app.modules.workflows.models import (
+    WorkflowDefinition,
+    WorkflowVersion,
+    WorkflowVersionStatus,
+)
+from app.modules.workflows.validator import validate_workflow_graph
+
+DATA_DIR = Path(__file__).resolve().parents[1]
+WORKFLOW_TEMPLATES_DIR = DATA_DIR / "workflow_templates"
+
+# Ánh xạ nhóm phân hệ trong kho tri thức và phiếu lịch sử sang 6 phòng ban mẫu
+CATEGORY_TO_DEPT_CODE: dict[str, str] = {
+    "Auth": "SECURITY",
+    "Reporting": "ENGINEERING",
+    "Frontend": "ENGINEERING",
+    "Core": "ENGINEERING",
+    "Billing": "SUPPORT",
+}
+
+# Bộ chính sách cam kết thời hạn xử lý (SLA) mặc định phủ đủ 5 loại yêu cầu và 4 mức ưu tiên
+DEMO_SLA_POLICIES: tuple[tuple[str, str, str, str, int, int, float], ...] = (
+    ("SLA-INC-P1", "Sự cố nghiêm trọng P1", RequestType.INCIDENT.value, PriorityLevel.P1_CRITICAL.value, 15, 120, 0.75),
+    ("SLA-INC-P2", "Sự cố ưu tiên cao P2", RequestType.INCIDENT.value, PriorityLevel.P2_HIGH.value, 30, 240, 0.80),
+    ("SLA-CHG-P2", "Yêu cầu thay đổi chuẩn P2", RequestType.CHANGE.value, PriorityLevel.P2_HIGH.value, 60, 480, 0.80),
+    ("SLA-SRV-P3", "Yêu cầu dịch vụ tiêu chuẩn P3", RequestType.SERVICE_REQUEST.value, PriorityLevel.P3_MEDIUM.value, 60, 720, 0.80),
+    ("SLA-ONB-P2", "Tiếp nhận khách hàng mới P2", RequestType.ONBOARDING.value, PriorityLevel.P2_HIGH.value, 60, 1440, 0.80),
+    ("SLA-INT-P3", "Đầu việc nội bộ liên phòng ban P3", RequestType.INTERNAL_TASK.value, PriorityLevel.P3_MEDIUM.value, 120, 1440, 0.85),
+    ("SLA-GEN-P4", "Yêu cầu ưu tiên thấp P4", RequestType.SERVICE_REQUEST.value, PriorityLevel.P4_LOW.value, 240, 2880, 0.85),
 )
 
 # Mật khẩu chung chỉ dùng để thử nghiệm và trình diễn cục bộ
@@ -151,6 +192,9 @@ class SeedSummary:
     users_count: int
     agents_count: int
     requests_count: int
+    workflows_count: int = 0
+    memory_items_count: int = 0
+    sla_policies_count: int = 0
 
 
 async def seed_demo_data(session: AsyncSession) -> SeedSummary:
@@ -483,6 +527,184 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
                 )
             )
 
+    # Bước 8: Nạp 5 mẫu sơ đồ quy trình chuẩn ở trạng thái đã ban hành (PUBLISHED)
+    now_utc = datetime.now(timezone.utc)
+    if WORKFLOW_TEMPLATES_DIR.exists():
+        for template_path in sorted(WORKFLOW_TEMPLATES_DIR.glob("*.json")):
+            graph_data = json.loads(template_path.read_text(encoding="utf-8"))
+            wf_code = str(graph_data.get("workflow_id") or template_path.stem)
+            wf_name = str(graph_data.get("name") or wf_code)
+            wf_req_type = str(graph_data.get("request_type") or RequestType.INCIDENT.value)
+            wf_desc = str(graph_data.get("description") or f"Mẫu quy trình chuẩn {wf_name}")
+
+            wf_def = (
+                await session.execute(
+                    sa.select(WorkflowDefinition).where(
+                        WorkflowDefinition.organization_id == org.id,
+                        WorkflowDefinition.code == wf_code,
+                    )
+                )
+            ).scalar_one_or_none()
+            if wf_def is None:
+                wf_def = WorkflowDefinition(
+                    organization_id=org.id,
+                    code=wf_code,
+                    name=wf_name,
+                    description=wf_desc,
+                    domain_pack="enterprise_core",
+                    request_type=wf_req_type,
+                    is_archived=False,
+                    created_by_user_id=admin_membership.user_id,
+                    updated_by_user_id=admin_membership.user_id,
+                )
+                session.add(wf_def)
+                await session.flush()
+
+            wf_ver = (
+                await session.execute(
+                    sa.select(WorkflowVersion).where(
+                        WorkflowVersion.workflow_definition_id == wf_def.id,
+                        WorkflowVersion.version_number == 1,
+                    )
+                )
+            ).scalar_one_or_none()
+            if wf_ver is None:
+                report = validate_workflow_graph(graph_data)
+                session.add(
+                    WorkflowVersion(
+                        organization_id=org.id,
+                        workflow_definition_id=wf_def.id,
+                        version_number=1,
+                        status=WorkflowVersionStatus.PUBLISHED.value,
+                        graph_json=graph_data,
+                        content_hash=compute_graph_content_hash(graph_data),
+                        validation_report_json=report.model_dump(mode="json"),
+                        score_summary_json={"seeded_template": True, "source_file": template_path.name},
+                        published_at=now_utc,
+                        created_by_user_id=admin_membership.user_id,
+                    )
+                )
+
+    # Bước 9: Nạp 12 bài tri thức (knowledge_base.json) và 15 phiếu lịch sử (historical_tickets.json)
+    # vào bảng bộ nhớ ngữ nghĩa `memory_items` ở trạng thái đã xác minh và thăng hạng (`PROMOTED`)
+    embedder = DeterministicEmbeddingProvider()
+    kb_path = DATA_DIR / "knowledge_base.json"
+    if kb_path.exists():
+        kb_docs = json.loads(kb_path.read_text(encoding="utf-8"))
+        for doc in kb_docs:
+            ref_id = str(doc.get("doc_id") or "")
+            if not ref_id:
+                continue
+            exists = (
+                await session.execute(
+                    sa.select(MemoryItem.id).where(
+                        MemoryItem.organization_id == org.id,
+                        MemoryItem.provenance_source == "knowledge_base.json",
+                        MemoryItem.provenance_ref == ref_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if exists is not None:
+                continue
+
+            title = str(doc.get("title") or ref_id)
+            content = str(doc.get("content") or "")
+            dept_code = CATEGORY_TO_DEPT_CODE.get(str(doc.get("category") or ""), "SUPPORT")
+            session.add(
+                MemoryItem(
+                    organization_id=org.id,
+                    department_id=dept_map[dept_code].id,
+                    memory_class=MemoryClass.KNOWLEDGE_MEMORY.value,
+                    access_classification=VisibilityLevel.CUSTOMER_VISIBLE.value,
+                    request_type=RequestType.INCIDENT.value,
+                    title=title,
+                    content=content,
+                    provenance_source="knowledge_base.json",
+                    provenance_ref=ref_id,
+                    verification_status=MemoryVerificationStatus.VERIFIED.value,
+                    review_status=MemoryReviewStatus.PROMOTED.value,
+                    confidence_score=0.95,
+                    valid_from=now_utc,
+                    embedding_model=embedder.model_name,
+                    embedding_provider=embedder.provider_name,
+                    embedding_dimensions=embedder.dimensions,
+                    embedding_vector=embedder.embed_text(f"{title} {content}"),
+                    created_by_user_id=admin_membership.user_id,
+                )
+            )
+
+    tickets_path = DATA_DIR / "historical_tickets.json"
+    if tickets_path.exists():
+        hist_tickets = json.loads(tickets_path.read_text(encoding="utf-8"))
+        for ticket in hist_tickets:
+            ref_id = str(ticket.get("ticket_id") or "")
+            if not ref_id:
+                continue
+            exists = (
+                await session.execute(
+                    sa.select(MemoryItem.id).where(
+                        MemoryItem.organization_id == org.id,
+                        MemoryItem.provenance_source == "historical_tickets.json",
+                        MemoryItem.provenance_ref == ref_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if exists is not None:
+                continue
+
+            title = str(ticket.get("title") or ref_id)
+            desc = str(ticket.get("description") or "")
+            resolution = str(ticket.get("resolution") or "")
+            combined_content = f"Mô tả: {desc}\nCách khắc phục: {resolution}".strip()
+            dept_code = CATEGORY_TO_DEPT_CODE.get(str(ticket.get("category") or ""), "ENGINEERING")
+            session.add(
+                MemoryItem(
+                    organization_id=org.id,
+                    department_id=dept_map[dept_code].id,
+                    memory_class=MemoryClass.EXECUTION_MEMORY.value,
+                    access_classification=VisibilityLevel.INTERNAL_ONLY.value,
+                    request_type=RequestType.INCIDENT.value,
+                    title=title,
+                    content=combined_content,
+                    provenance_source="historical_tickets.json",
+                    provenance_ref=ref_id,
+                    verification_status=MemoryVerificationStatus.VERIFIED.value,
+                    review_status=MemoryReviewStatus.PROMOTED.value,
+                    confidence_score=0.90,
+                    valid_from=now_utc,
+                    embedding_model=embedder.model_name,
+                    embedding_provider=embedder.provider_name,
+                    embedding_dimensions=embedder.dimensions,
+                    embedding_vector=embedder.embed_text(f"{title} {combined_content}"),
+                    created_by_user_id=admin_membership.user_id,
+                )
+            )
+
+    # Bước 10: Nạp bộ chính sách cam kết thời hạn xử lý (SLA) mặc định
+    for sla_code, sla_name, req_type, prio, resp_min, res_min, warn_ratio in DEMO_SLA_POLICIES:
+        sla_exists = (
+            await session.execute(
+                sa.select(SlaPolicy.id).where(
+                    SlaPolicy.organization_id == org.id,
+                    SlaPolicy.code == sla_code,
+                )
+            )
+        ).scalar_one_or_none()
+        if sla_exists is None:
+            session.add(
+                SlaPolicy(
+                    organization_id=org.id,
+                    code=sla_code,
+                    name=sla_name,
+                    request_type=req_type,
+                    priority=prio,
+                    target_response_minutes=resp_min,
+                    target_resolution_minutes=res_min,
+                    warning_threshold_ratio=warn_ratio,
+                    is_active=True,
+                )
+            )
+
     await session.commit()
 
     total_reqs = int(
@@ -492,10 +714,36 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
             )
         ).scalar_one()
     )
+    total_wfs = int(
+        (
+            await session.execute(
+                sa.select(sa.func.count())
+                .select_from(WorkflowDefinition)
+                .where(WorkflowDefinition.organization_id == org.id)
+            )
+        ).scalar_one()
+    )
+    total_mem = int(
+        (
+            await session.execute(
+                sa.select(sa.func.count()).select_from(MemoryItem).where(MemoryItem.organization_id == org.id)
+            )
+        ).scalar_one()
+    )
+    total_sla = int(
+        (
+            await session.execute(
+                sa.select(sa.func.count()).select_from(SlaPolicy).where(SlaPolicy.organization_id == org.id)
+            )
+        ).scalar_one()
+    )
     return SeedSummary(
         organization_id=org.id,
         departments_count=len(dept_map),
         users_count=len(membership_by_email),
         agents_count=len(DEMO_AGENTS),
         requests_count=total_reqs,
+        workflows_count=total_wfs,
+        memory_items_count=total_mem,
+        sla_policies_count=total_sla,
     )
