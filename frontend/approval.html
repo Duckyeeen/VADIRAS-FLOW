@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VADIRAS FLOW — Cổng Kiểm duyệt HITL &amp; Tác vụ Nhân sự</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header id="app-topbar" class="topbar"></header>
+  <section id="app-authbar" class="auth-bar"></section>
+
+  <main class="container">
+    <div class="card">
+      <div class="card-header">
+        <h2>Cổng Phê duyệt Rủi ro Cao (Human-in-the-Loop — Ràng buộc 7 yếu tố)</h2>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="muted">Lưu ý: Người khởi chạy không được tự phê duyệt (`403 SELF_APPROVAL_FORBIDDEN`)</span>
+          <button class="btn btn-sm btn-secondary" id="btn-refresh-approvals">Làm mới</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hành động &amp; Phạm vi</th>
+              <th>Mức rủi ro / Vai trò duyệt</th>
+              <th>Ràng buộc 7 yếu tố (`parameter_hash`, `node_id`)</th>
+              <th>Trạng thái</th>
+              <th>Quyết định</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-approvals">
+            <tr><td colspan="5" class="empty-state">Đăng nhập bằng tài khoản Quản lý / Bảo mật để xem yêu cầu phê duyệt.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Danh sách Đầu việc Con người (`human_tasks`)</h2>
+        <button class="btn btn-sm btn-secondary" id="btn-refresh-tasks">Làm mới</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tiêu đề &amp; Hướng dẫn</th>
+              <th>Trạng thái</th>
+              <th>Hiển thị</th>
+              <th>Hạn xử lý</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-tasks">
+            <tr><td colspan="5" class="empty-state">Đăng nhập bằng tài khoản Nhân sự / Quản lý để xem đầu việc.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="./api.js"></script>
+  <script>
+    async function loadApprovals() {
+      const tbody = document.getElementById("tbody-approvals");
+      if (!getAccessToken()) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Hãy đăng nhập để tải danh sách yêu cầu phê duyệt.</td></tr>`;
+        return;
+      }
+      try {
+        const data = await apiFetch("/api/v1/approvals?page_size=25");
+        const items = data.items || [];
+        if (!items.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Hiện không có yêu cầu phê duyệt nào. Khi một quy trình CHANGE rủi ro cao dừng ở cổng duyệt, yêu cầu sẽ hiển thị tại đây.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = items
+          .map(
+            (a) => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(a.action)}</strong><br/>
+              <span class="mono muted">${escapeHtml(a.resource_scope)}</span>
+            </td>
+            <td>${statusBadge(a.risk_level)}<br/><span class="muted">Cần: ${escapeHtml(a.required_role)}</span></td>
+            <td class="mono">
+              node: ${escapeHtml(a.node_id)}<br/>
+              hash: ${escapeHtml((a.parameter_hash || "").slice(0, 16))}...<br/>
+              hết hạn: ${formatDateTime(a.expires_at)}
+            </td>
+            <td>${statusBadge(a.status)}</td>
+            <td>
+              ${
+                a.status === "PENDING"
+                  ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                       <button class="btn btn-sm btn-success" onclick="decideApproval('${escapeHtml(a.id)}','APPROVED')">Phê duyệt</button>
+                       <button class="btn btn-sm btn-danger" onclick="decideApproval('${escapeHtml(a.id)}','REJECTED')">Từ chối</button>
+                     </div>`
+                  : `<span class="muted">${escapeHtml(a.decision_record?.rationale || "Đã xử lý")}</span>`
+              }
+            </td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function decideApproval(approvalId, decision) {
+      const rationale = prompt(
+        decision === "APPROVED" ? "Nhập lý do phê duyệt:" : "Nhập lý do từ chối:",
+        decision === "APPROVED" ? "Đã kiểm tra phạm vi và rủi ro đạt chuẩn an toàn." : "Không đạt tiêu chuẩn bảo mật."
+      );
+      if (rationale === null) return;
+      try {
+        await apiFetch(`/api/v1/approvals/${approvalId}/decision`, {
+          method: "POST",
+          body: { decision, rationale },
+        });
+        showToast(`Đã ghi nhận quyết định ${decision}!`, "ok");
+        await loadApprovals();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function loadTasks() {
+      const tbody = document.getElementById("tbody-tasks");
+      if (!getAccessToken()) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Hãy đăng nhập để tải danh sách đầu việc.</td></tr>`;
+        return;
+      }
+      try {
+        const data = await apiFetch("/api/v1/tasks?page_size=25");
+        const items = data.items || [];
+        if (!items.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Chưa có đầu việc thủ công nào đang mở.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = items
+          .map(
+            (t) => `
+          <tr>
+            <td><strong>${escapeHtml(t.title)}</strong><div class="muted">${escapeHtml(t.instructions || "")}</div></td>
+            <td>${statusBadge(t.status)}</td>
+            <td>${statusBadge(t.visibility)}</td>
+            <td class="muted">${formatDateTime(t.due_at)}</td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${t.status === "OPEN" || t.status === "BLOCKED" ? `<button class="btn btn-sm" onclick="claimTask('${escapeHtml(t.id)}')">Nhận việc</button>` : ""}
+                ${t.status === "CLAIMED" ? `<button class="btn btn-sm btn-success" onclick="completeTask('${escapeHtml(t.id)}')">Hoàn tất</button>` : ""}
+                ${t.status === "CLAIMED" ? `<button class="btn btn-sm btn-warn" onclick="blockTask('${escapeHtml(t.id)}')">Báo vướng</button>` : ""}
+              </div>
+            </td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function claimTask(id) {
+      try {
+        await apiFetch(`/api/v1/tasks/${id}/claim`, { method: "POST" });
+        showToast("Đã nhận xử lý đầu việc!", "ok");
+        await loadTasks();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function completeTask(id) {
+      const note = prompt("Ghi chú hoàn tất công việc:", "Đã hoàn thành theo đúng quy trình.");
+      if (note === null) return;
+      try {
+        await apiFetch(`/api/v1/tasks/${id}/complete`, {
+          method: "POST",
+          body: { completion_note: note, evidence: { source: "frontend_ui" } },
+        });
+        showToast("Đã đánh dấu hoàn tất đầu việc!", "ok");
+        await loadTasks();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    async function blockTask(id) {
+      const reason = prompt("Nhập lý do vướng mắc:", "Đang chờ bổ sung quyền truy cập.");
+      if (reason === null) return;
+      try {
+        await apiFetch(`/api/v1/tasks/${id}/block`, {
+          method: "POST",
+          body: { blocked_reason: reason },
+        });
+        showToast("Đã báo vướng mắc đầu việc.", "info");
+        await loadTasks();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    document.getElementById("btn-refresh-approvals").onclick = loadApprovals;
+    document.getElementById("btn-refresh-tasks").onclick = loadTasks;
+
+    async function refreshAll() {
+      await Promise.all([loadApprovals(), loadTasks()]);
+    }
+
+    initAppShell("approval", refreshAll);
+    refreshAll();
+  </script>
+</body>
+</html>
