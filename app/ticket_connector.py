@@ -1,11 +1,5 @@
-"""Giao diện kết nối để tạo phiếu công việc trên hệ thống bên ngoài."""
+"""Cầu nối tạo phiếu công việc trên hệ thống ngoài ủy quyền sang `app.adapters.ticket_connector`."""
 
-from .schemas import ExternalReferences, ProposedAction
+from app.adapters.ticket_connector import create_ticket
 
-
-def create_ticket(action: ProposedAction) -> ExternalReferences:
-    """Thực thi hành động tạo phiếu ``ProposedAction`` đã được duyệt và trả về ``ExternalReferences``.
-
-    Kết quả trả về chứa mã phiếu và đường dẫn truy cập trên hệ thống bên ngoài (nếu có).
-    """
-    raise NotImplementedError
+__all__ = ["create_ticket"]
