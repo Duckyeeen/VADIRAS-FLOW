@@ -150,6 +150,11 @@ def check_test_cases(cases: list[Any], errors: list[str]) -> None:
 
     check_unique_ids(cases, "case_id", "Dataset", errors)
 
+    seen_categories: set[str] = set()
+    seen_channels: set[str] = set()
+    seen_tiers: set[str] = set()
+    non_ascii_cases = 0
+
     for index, case in enumerate(cases, start=1):
         if not isinstance(case, dict):
             continue
@@ -158,7 +163,17 @@ def check_test_cases(cases: list[Any], errors: list[str]) -> None:
         if not isinstance(case_id, str) or not case_id.strip():
             case_id = f"Ca số {index}"
 
-        check_request(case_id, case.get("request"), errors)
+        req = case.get("request")
+        check_request(case_id, req, errors)
+        if isinstance(req, dict):
+            if isinstance(req.get("source_channel"), str):
+                seen_channels.add(req["source_channel"])
+            cust = req.get("customer")
+            if isinstance(cust, dict) and isinstance(cust.get("tier"), str):
+                seen_tiers.add(cust["tier"])
+            combined_text = f"{req.get('subject', '')} {req.get('description', '')}"
+            if any(ord(ch) > 127 for ch in combined_text):
+                non_ascii_cases += 1
 
         expected = case.get("expected")
         if not isinstance(expected, dict):
@@ -179,11 +194,27 @@ def check_test_cases(cases: list[Any], errors: list[str]) -> None:
             errors.append(f"{case_id}: expected.is_valid_support_request phải là true/false.")
 
         check_choice(expected.get("category"), ALLOWED_CATEGORIES, "expected.category", case_id, errors)
+        if isinstance(expected.get("category"), str):
+            seen_categories.add(expected["category"])
         check_choice(expected.get("priority"), ALLOWED_PRIORITIES, "expected.priority", case_id, errors)
         check_choice(expected.get("risk_level"), ALLOWED_RISK_LEVELS, "expected.risk_level", case_id, errors)
         check_choice(
             expected.get("recommended_team"), ALLOWED_TEAMS,
             "expected.recommended_team", case_id, errors
+        )
+
+    missing_cats = sorted(ALLOWED_CATEGORIES - seen_categories)
+    if missing_cats:
+        errors.append(f"test_dataset_30.json thiếu danh mục expected.category: {', '.join(missing_cats)}.")
+    missing_channels = sorted(ALLOWED_SOURCE_CHANNELS - seen_channels)
+    if missing_channels:
+        errors.append(f"test_dataset_30.json thiếu source_channel: {', '.join(missing_channels)}.")
+    missing_tiers = sorted(ALLOWED_CUSTOMER_TIERS - seen_tiers)
+    if missing_tiers:
+        errors.append(f"test_dataset_30.json thiếu customer.tier: {', '.join(missing_tiers)}.")
+    if non_ascii_cases < 25:
+        errors.append(
+            f"test_dataset_30.json chỉ có {non_ascii_cases}/30 ca có dấu tiếng Việt; cần ít nhất 25 ca."
         )
 
 

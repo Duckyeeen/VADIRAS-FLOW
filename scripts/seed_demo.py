@@ -18,7 +18,9 @@ async def _run() -> None:
         print(
             f"Đã nạp dữ liệu mẫu thành công: org={summary.organization_id}, "
             f"phòng_ban={summary.departments_count}, tài_khoản={summary.users_count}, "
-            f"trợ_lý_AI={summary.agents_count}, yêu_cầu={summary.requests_count}"
+            f"trợ_lý_AI={summary.agents_count}, yêu_cầu={summary.requests_count}, "
+            f"quy_trình={summary.workflows_count}, tri_thức={summary.memory_items_count}, "
+            f"chính_sách_SLA={summary.sla_policies_count}"
         )
     finally:
         await engine.dispose()
