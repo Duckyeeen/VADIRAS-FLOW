@@ -62,14 +62,6 @@ const DEPARTMENT_OPTIONS = [
   { code: 'M', label: 'M · Management (Quản lý)' },
 ] as const;
 
-const DEMO_BUSINESS_PRESETS = [
-  { label: 'Admin (VDR-M-0001)', org: 'VDR', dept: 'M', emp: '0001' },
-  { label: 'Manager (VDR-E-0002)', org: 'VDR', dept: 'E', emp: '0002' },
-  { label: 'Security (VDR-C-0003)', org: 'VDR', dept: 'C', emp: '0003' },
-  { label: 'DevOps (VDR-D-0004)', org: 'VDR', dept: 'D', emp: '0004' },
-  { label: 'Product (VDR-P-0005)', org: 'VDR', dept: 'P', emp: '0005' },
-] as const;
-
 const INITIAL_VALUES: FormValues = {
   companyCode: '',
   departmentCode: 'E',
@@ -221,32 +213,6 @@ export function AuthForm({ accountType, onAccountTypeChange }: AuthFormProps) {
     setTouched((prev) => ({ ...prev, [field]: true }));
     const nextErrors = validateForm(values, accountType, authMode);
     setErrors((prev) => ({ ...prev, [field]: nextErrors[field] }));
-  };
-
-  const applyBusinessPreset = (org: string, dept: string, emp: string) => {
-    onAccountTypeChange('business');
-    setAuthMode('login');
-    setServerError(null);
-    setErrors({});
-    setValues((prev) => ({
-      ...prev,
-      companyCode: org,
-      departmentCode: dept,
-      employeeId: emp,
-      password: prev.password || 'VadirasDemo#2026',
-    }));
-  };
-
-  const applyPersonalDemo = () => {
-    onAccountTypeChange('personal');
-    setAuthMode('login');
-    setServerError(null);
-    setErrors({});
-    setValues((prev) => ({
-      ...prev,
-      email: 'customer.a@acme.local',
-      password: prev.password || 'VadirasDemo#2026',
-    }));
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -845,34 +811,6 @@ export function AuthForm({ accountType, onAccountTypeChange }: AuthFormProps) {
             </motion.div>
           </AnimatePresence>
         </form>
-
-        {/* Quick Demo Credentials helper (Login mode) */}
-        {authMode === 'login' && (
-          <div className="mt-5 pt-4 border-t border-[#E5EEF9]">
-            <p className="text-[12px] font-semibold text-slate-500 mb-2">
-              Điền nhanh tài khoản Demo (mật khẩu <code className="font-mono">VadirasDemo#2026</code>):
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {DEMO_BUSINESS_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => applyBusinessPreset(p.org, p.dept, p.emp)}
-                  className="rounded-lg border border-[#DCE6F5] bg-[#F8FBFF] px-2.5 py-1 font-mono text-[11.5px] font-medium text-[#1E3A8A] hover:border-[#93C5FD] hover:bg-[#EFF6FF] transition-colors cursor-pointer"
-                >
-                  {p.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={applyPersonalDemo}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11.5px] font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                Khách hàng Acme
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       <PolicyModal topic={policyTopic} onClose={() => setPolicyTopic(null)} />
