@@ -1,21 +1,18 @@
-# Frontend Thin UI — VADIRAS FLOW
+# Frontend React + Vite — VADIRAS FLOW
 
-Giao diện nhẹ (HTML5/CSS3/JavaScript thuần, không cần bước build phức tạp và không làm thay đổi bất kỳ tệp Backend nào) kết nối trực tiếp vào máy chủ API FastAPI (`/api/v1/*`) trên cổng `8000`.
+Giao diện React 19 + Vite + TypeScript + Tailwind CSS v4 + Three.js kết nối trực tiếp tới Backend FastAPI (`http://localhost:8000`).
 
-## Gồm 3 màn hình tác nghiệp chính
-1. **`index.html`** — Tiếp nhận 5 loại yêu cầu kèm `Idempotency-Key` & kiểm chứng ẩn PII, chạy Nhóm 9 Trợ lý AI phân tích, khởi chạy 5 mẫu quy trình đã ban hành lên **Temporal** và tra cứu **Bộ nhớ Tri thức `pgvector`**.
-2. **`approval.html`** — Cổng phê duyệt rủi ro cao **HITL 7 yếu tố** (kiểm chứng chống tự duyệt `403 SELF_APPROVAL_FORBIDDEN`) và xử lý đầu việc con người (`human_tasks`: `claim` / `complete` / `block`).
-3. **`dashboard.html`** — Bảng điều khiển chỉ số từ 7 API `/api/v1/metrics/*`, danh mục 9 trợ lý AI và **Nhật ký Kiểm toán chỉ ghi thêm (`/api/v1/audit-logs`)**.
+## Tính năng xác thực đã nối API thật
+- **Business Login (`POST /api/v1/auth/login`):** Hỗ trợ đăng nhập theo định dạng mã `<MÃ_CÔNG_TY>-<MÃ_PHÒNG_BAN>-<MÃ_NHÂN_VIÊN>` (mã tổ chức `VDR`, 6 mã phòng ban 1 ký tự `S/E/D/C/P/M`, mã nhân viên `0001..0005`).
+- **Personal Login / Register:** Kết nối `/api/v1/auth/personal/login`, `/api/v1/auth/personal/register` và `/api/v1/auth/login` (cho email khách hàng tổ chức).
+- **Xác thực hồ sơ & quyền hạn thực tế từ CSDL (`GET /api/v1/auth/me` / `/api/v1/personal/me`).**
 
-## Cách chạy nhanh (đã khớp sẵn `CORS_ALLOWED_ORIGINS` của Backend)
-
-Đảm bảo cụm Docker 6 dịch vụ (`docker compose up -d`) hoặc Backend đang chạy ở `http://localhost:8000`, sau đó mở giao diện ở cổng `5173`:
+## Cách chạy cục bộ
 
 ```bash
-python3 -m http.server 5173 --directory frontend
+cd frontend
+npm install
+npm run dev
 ```
 
-Truy cập trình duyệt tại:
-- **Tiếp nhận & Quy trình:** http://localhost:5173/index.html
-- **Kiểm duyệt HITL & Tác vụ:** http://localhost:5173/approval.html
-- **Thống kê & Kiểm toán:** http://localhost:5173/dashboard.html
+Mở trình duyệt tại: **http://localhost:3000/** (đã trùng sẵn với `CORS_ALLOWED_ORIGINS` của cụm Docker Backend cổng `8000`).

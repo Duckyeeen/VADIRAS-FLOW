@@ -49,6 +49,8 @@ Thumbs.db
 Desktop.ini
 .idea/
 .vscode/
+node_modules/
+frontend/dist/
 *.swp
 *.swo
 
