@@ -158,11 +158,6 @@ export function AuthForm({ accountType, onAccountTypeChange }: AuthFormProps) {
   const personalRadioRef = useRef<HTMLButtonElement | null>(null);
   const businessRadioRef = useRef<HTMLButtonElement | null>(null);
 
-  const loginCodePreview =
-    values.companyCode.trim() && values.departmentCode.trim() && values.employeeId.trim()
-      ? `${values.companyCode.trim().toUpperCase()}-${values.departmentCode.trim().toUpperCase()}-${values.employeeId.trim().toUpperCase()}`
-      : null;
-
   const handleAccountTypeSwitch = (nextType: AccountVisualMode) => {
     if (nextType === accountType) return;
     onAccountTypeChange(nextType);
@@ -652,13 +647,6 @@ export function AuthForm({ accountType, onAccountTypeChange }: AuthFormProps) {
                       {renderFieldError('employeeId')}
                     </div>
                   </div>
-
-                  {loginCodePreview && (
-                    <div className="flex items-center justify-between rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 text-[12.5px]">
-                      <span className="text-slate-600">Mã đăng nhập gửi tới Backend:</span>
-                      <span className="font-mono font-bold text-[#12389E]">{loginCodePreview}</span>
-                    </div>
-                  )}
                 </div>
               )}
 
