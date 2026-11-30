@@ -22,6 +22,7 @@ import app.modules.governance.models  # noqa: F401
 import app.modules.identity.models  # noqa: F401
 import app.modules.memory.models  # noqa: F401
 import app.modules.observability.models  # noqa: F401
+import app.modules.personal.models  # noqa: F401
 import app.modules.requests.models  # noqa: F401
 import app.modules.verification.models  # noqa: F401
 import app.modules.workflows.models  # noqa: F401
