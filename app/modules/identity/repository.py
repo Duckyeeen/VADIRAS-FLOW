@@ -64,6 +64,40 @@ async def get_active_membership_for_login(
     return list(result.scalars().all())
 
 
+async def get_active_membership_by_login_code(
+    session: AsyncSession,
+    *,
+    org_code: str,
+    dept_short_code: str,
+    employee_code: str,
+) -> Membership | None:
+    """Tra cứu thành viên đang hoạt động theo bộ 3 mã: tổ chức, phòng ban 1 ký tự và mã nhân viên.
+
+    Mã đăng nhập chỉ dùng để định danh tài khoản; toàn bộ vai trò và quyền hạn vẫn được nạp
+    trực tiếp từ các bảng phân quyền trong cơ sở dữ liệu sau khi xác thực mật khẩu.
+    """
+    stmt = (
+        sa.select(Membership)
+        .join(Organization, Organization.id == Membership.organization_id)
+        .join(Department, Department.id == Membership.department_id)
+        .join(User, User.id == Membership.user_id)
+        .options(
+            selectinload(Membership.organization),
+            selectinload(Membership.department),
+            selectinload(Membership.user),
+        )
+        .where(
+            sa.func.upper(Organization.org_code) == org_code.strip().upper(),
+            sa.func.upper(Department.short_code) == dept_short_code.strip().upper(),
+            sa.func.upper(Membership.employee_code) == employee_code.strip().upper(),
+            Organization.is_active.is_(True),
+            Department.is_active.is_(True),
+        )
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
+
 async def get_membership_with_context(
     session: AsyncSession,
     *,

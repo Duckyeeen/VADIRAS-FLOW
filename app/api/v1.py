@@ -10,6 +10,7 @@ from app.modules.governance.router import router as governance_router
 from app.modules.identity.router import router as identity_router
 from app.modules.memory.router import router as memory_router
 from app.modules.observability.router import router as observability_router
+from app.modules.personal.router import router as personal_router
 from app.modules.requests.router import router as requests_router
 from app.modules.runtime.router import router as runtime_router
 from app.modules.verification.router import router as verification_router
@@ -20,6 +21,7 @@ def register_v1_routers(application: FastAPI) -> None:
     """Gắn toàn bộ bộ định tuyến `/api/v1` của các phân hệ nghiệp vụ vào ứng dụng FastAPI."""
     for module_router in (
         identity_router,
+        personal_router,
         requests_router,
         ai_router,
         workflows_router,

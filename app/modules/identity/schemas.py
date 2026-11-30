@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.core.schemas import ContractModel
 
 
 class LoginRequest(ContractModel):
-    """Dữ liệu đầu vào khi người dùng đăng nhập bằng email và mật khẩu."""
+    """Dữ liệu đầu vào khi đăng nhập bằng email hoặc mã tổ chức-phòng ban-nhân viên (`VDR-E-0002`)."""
 
-    email: str = Field(min_length=3, max_length=254)
+    email: str | None = Field(default=None, min_length=3, max_length=254)
+    login_code: str | None = Field(default=None, min_length=3, max_length=64)
     password: str = Field(min_length=1, max_length=256)
     organization_slug: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def require_email_or_login_code(self) -> LoginRequest:
+        if not self.email and not self.login_code:
+            raise ValueError("Vui lòng cung cấp địa chỉ email hoặc mã đăng nhập nhân sự (login_code).")
+        return self
 
 
 class RefreshRequest(ContractModel):
@@ -42,6 +49,7 @@ class DepartmentOut(ContractModel):
     id: str
     organization_id: str
     code: str
+    short_code: str | None = None
     name: str
     description: str
     is_active: bool
@@ -54,6 +62,9 @@ class CurrentActorOut(ContractModel):
     membership_id: str
     organization_id: str
     organization_slug: str
+    organization_code: str | None = None
+    employee_code: str | None = None
+    login_code: str | None = None
     email: str
     full_name: str
     user_kind: str
@@ -72,6 +83,7 @@ class UserListItemOut(ContractModel):
     email: str
     full_name: str
     user_kind: str
+    employee_code: str | None = None
     status: str
     department: DepartmentOut | None
     roles: list[str]

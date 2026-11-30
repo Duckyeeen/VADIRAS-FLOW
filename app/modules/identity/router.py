@@ -29,10 +29,11 @@ async def login(
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
-    """Kiểm tra email/mật khẩu và cấp cặp thẻ truy cập/làm mới cho người dùng hợp lệ."""
+    """Kiểm tra email hoặc mã nhân sự + mật khẩu và cấp cặp thẻ truy cập/làm mới cho người dùng hợp lệ."""
     return await service.login_user(
         session,
         email=payload.email,
+        login_code=payload.login_code,
         password=payload.password,
         organization_slug=payload.organization_slug,
         settings=settings,

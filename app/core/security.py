@@ -120,6 +120,64 @@ def create_refresh_token(
     return token, jti, expire_at
 
 
+def create_personal_token(
+    *,
+    user_id: str,
+    workspace_id: str,
+    token_type: str,
+    settings: Settings,
+    expires_delta: timedelta | None = None,
+) -> tuple[str, str, datetime]:
+    """Tạo JWT cho Personal mà không gắn organization hoặc membership."""
+    now = datetime.now(timezone.utc)
+    default_ttl = (
+        timedelta(minutes=settings.jwt_access_token_expire_minutes)
+        if token_type == "access"
+        else timedelta(days=settings.jwt_refresh_token_expire_days)
+    )
+    expire_at = now + (expires_delta or default_ttl)
+    jti = str(uuid4())
+    payload: dict[str, Any] = {
+        "sub": user_id,
+        "pwid": workspace_id,
+        "scope": "personal",
+        "type": token_type,
+        "jti": jti,
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "iat": int(now.timestamp()),
+        "exp": int(expire_at.timestamp()),
+    }
+    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return token, jti, expire_at
+
+
+def decode_personal_token(
+    token: str,
+    *,
+    expected_type: str,
+    settings: Settings,
+) -> dict[str, Any]:
+    """Xác thực JWT Personal và bắt buộc token không mang scope doanh nghiệp."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            issuer=settings.jwt_issuer,
+            audience=settings.jwt_audience,
+            options={"require": ["sub", "pwid", "scope", "type", "jti", "exp", "iss", "aud"]},
+        )
+    except jwt.ExpiredSignatureError as exc:
+        raise AuthenticationError("Phiên đăng nhập đã hết hạn.", code="TOKEN_EXPIRED") from exc
+    except jwt.InvalidTokenError as exc:
+        raise AuthenticationError("Thẻ xác thực không hợp lệ.", code="INVALID_TOKEN") from exc
+
+    if payload.get("type") != expected_type or payload.get("scope") != "personal":
+        raise AuthenticationError("Loại thẻ hoặc phạm vi xác thực không phù hợp.", code="INVALID_TOKEN_SCOPE")
+    return payload
+
+
 def decode_token(token: str, *, expected_type: str, settings: Settings) -> dict[str, Any]:
     """Giải mã và kiểm tra toàn diện chữ ký, thời hạn, nơi phát hành và loại thẻ JWT.
 
