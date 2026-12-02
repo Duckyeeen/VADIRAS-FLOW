@@ -11,12 +11,11 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 
-from datetime import datetime, timezone
-
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
+from app.modules.personal import models as _personal_models  # noqa: F401
 from app.modules.projects.models import (
     Project,
     ProjectKind,
