@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.core.errors import AuthorizationError, NotFoundError
 from app.modules.identity.models import UserKind
 from app.modules.identity.schemas import PaginationMeta
@@ -94,8 +95,18 @@ async def get_request_verification_for_actor(
     *,
     actor: AuthenticatedActor,
     request_id: str,
+    settings: Settings | None = None,
 ) -> RequestVerificationResponse:
     """Xem kết quả xác minh của một yêu cầu (khách hàng chỉ thấy bằng chứng `CUSTOMER_VISIBLE`)."""
+    is_customer = actor.user_kind == UserKind.CUSTOMER_CONTACT.value
+    if is_customer:
+        active_settings = settings or get_settings()
+        if active_settings.customer_project_scope_enforced and not active_settings.legacy_customer_ref_fallback_enabled:
+            raise AuthorizationError(
+                "Vui lòng sử dụng không gian dự án `/api/v1/customer/projects/{project_id}/requests/{request_id}/verification`.",
+                code="LEGACY_CUSTOMER_ENDPOINT_DISABLED",
+            )
+
     req = await request_repo.get_request_by_id(
         session,
         organization_id=actor.organization_id,
@@ -104,7 +115,6 @@ async def get_request_verification_for_actor(
     if req is None:
         raise NotFoundError("Không tìm thấy yêu cầu công việc trong tổ chức.", code="REQUEST_NOT_FOUND")
 
-    is_customer = actor.user_kind == UserKind.CUSTOMER_CONTACT.value
     if is_customer:
         if req.requester_membership_id != actor.membership_id:
             raise AuthorizationError(

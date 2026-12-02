@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.core.errors import AuthorizationError, ConflictError, NotFoundError
 from app.modules.identity.models import UserKind
 from app.modules.identity.schemas import PaginationMeta
@@ -41,6 +42,18 @@ from .schemas import (
 def _is_customer(actor: AuthenticatedActor) -> bool:
     """Kiểm tra người đang gọi API có phải là tài khoản liên hệ khách hàng hay không."""
     return actor.user_kind == UserKind.CUSTOMER_CONTACT.value
+
+
+def _ensure_legacy_customer_allowed(actor: AuthenticatedActor, settings: Settings | None) -> None:
+    """Chặn đường truy cập Customer cũ theo `customer_account_ref` khi đã bật chuyển sang Project scope."""
+    if not _is_customer(actor):
+        return
+    active_settings = settings or get_settings()
+    if active_settings.customer_project_scope_enforced and not active_settings.legacy_customer_ref_fallback_enabled:
+        raise AuthorizationError(
+            "Vui lòng sử dụng không gian dự án `/api/v1/customer/projects/{project_id}/...`.",
+            code="LEGACY_CUSTOMER_ENDPOINT_DISABLED",
+        )
 
 
 def _ensure_request_accessible(actor: AuthenticatedActor, req: Request) -> None:
@@ -83,6 +96,7 @@ def _to_message_out(message: RequestMessage) -> RequestMessageOut:
         id=message.id,
         request_id=message.request_id,
         author_membership_id=message.author_membership_id,
+        author_user_id=message.author_user_id,
         body=message.body,
         visibility=message.visibility,
         message_kind=message.message_kind,
@@ -134,7 +148,8 @@ def serialize_request_for_actor(
         ]
         return RequestCustomerOut(
             id=req.id,
-            organization_id=req.organization_id,
+            organization_id=req.organization_id or "",
+            project_id=req.project_id,
             request_number=req.request_number,
             title=req.title,
             description=req.description,
@@ -151,7 +166,8 @@ def serialize_request_for_actor(
     source_tasks = tasks if tasks is not None else list(req.human_tasks)
     return RequestInternalOut(
         id=req.id,
-        organization_id=req.organization_id,
+        organization_id=req.organization_id or "",
+        project_id=req.project_id,
         request_number=req.request_number,
         title=req.title,
         description=req.description,
@@ -166,6 +182,8 @@ def serialize_request_for_actor(
         impact=req.impact,
         urgency=req.urgency,
         requester_membership_id=req.requester_membership_id,
+        requester_user_id=req.requester_user_id,
+        requester_project_member_id=req.requester_project_member_id,
         requester_kind=req.requester_kind,
         customer_account_ref=req.customer_account_ref,
         department_id=req.department_id,
@@ -186,18 +204,10 @@ async def create_request(
     actor: AuthenticatedActor,
     payload: CreateRequestIn,
     idempotency_key: str | None = None,
+    settings: Settings | None = None,
 ) -> tuple[RequestCustomerOut | RequestInternalOut, bool]:
-    """Tiếp nhận, chuẩn hóa và lưu yêu cầu mới kèm cơ chế chống tạo trùng lặp.
-
-    Các bước xử lý:
-    1. Kiểm tra quyền `requests:create`.
-    2. Nếu có `idempotency_key`, kiểm tra trong cùng tổ chức đã tồn tại yêu cầu này chưa;
-       nếu đã có và người gọi có quyền xem thì trả lại bản ghi cũ (`created=False`).
-    3. Ẩn thông tin cá nhân nhạy cảm (email, SĐT, thẻ, khóa) vào `sanitized_description` và
-       quét dấu hiệu cài cắm lệnh trên tiêu đề + mô tả.
-    4. Xác định phòng ban tiếp nhận mặc định (hoặc theo mã phòng ban được chỉ định).
-    5. Lưu bản ghi `Request`, ghi nhận người gửi vào `request_participants`.
-    """
+    """Tiếp nhận, chuẩn hóa và lưu yêu cầu mới kèm cơ chế chống tạo trùng lặp."""
+    _ensure_legacy_customer_allowed(actor, settings)
     require_permission(actor, "requests:create")
     cleaned_key = idempotency_key.strip()[:128] if idempotency_key and idempotency_key.strip() else None
 
@@ -210,6 +220,50 @@ async def create_request(
         if existing is not None:
             _ensure_request_accessible(actor, existing)
             return serialize_request_for_actor(actor, existing), False
+
+    from app.modules.projects import repository as projects_repo
+    from app.modules.projects.models import Project, ProjectKind, ProjectStatus
+
+    target_project: Project | None = None
+    customer_ref = actor.customer_account_ref
+    if payload.project_id is not None:
+        target_project = await projects_repo.get_project_by_id_in_org(
+            session,
+            organization_id=actor.organization_id,
+            project_id=payload.project_id,
+        )
+        if target_project is None:
+            raise NotFoundError("Không tìm thấy dự án trong tổ chức.", code="NOT_FOUND")
+        if target_project.status != ProjectStatus.ACTIVE.value:
+            raise ConflictError("Dự án không ở trạng thái hoạt động.", code="PROJECT_UNAVAILABLE")
+        if target_project.project_kind == ProjectKind.CUSTOMER_PROJECT.value:
+            customer_ref = target_project.customer_account_ref
+    elif _is_customer(actor) and actor.customer_account_ref:
+        safe_code = f"LEGACY-{actor.customer_account_ref.strip().upper()}"[:64]
+        target_project = await projects_repo.get_project_by_code_in_org(
+            session,
+            organization_id=actor.organization_id,
+            code=safe_code,
+        )
+        if target_project is None:
+            target_project = Project(
+                organization_id=actor.organization_id,
+                code=safe_code,
+                name=f"Dự án mặc định ({actor.customer_account_ref})",
+                description="Dự án tương thích cho yêu cầu khách hàng cũ.",
+                customer_account_ref=actor.customer_account_ref,
+                project_kind=ProjectKind.CUSTOMER_PROJECT.value,
+                status=ProjectStatus.ACTIVE.value,
+                created_by_user_id=actor.user_id,
+            )
+            session.add(target_project)
+            await session.flush()
+    else:
+        target_project = await projects_repo.ensure_internal_quarantine_project(
+            session,
+            organization_id=actor.organization_id,
+            created_by_user_id=actor.user_id,
+        )
 
     normalized_type = payload.request_type.strip().upper()
     sanitized_desc, pii_redactions = intake.redact_pii(payload.description)
@@ -240,6 +294,7 @@ async def create_request(
     )
     req = Request(
         organization_id=actor.organization_id,
+        project_id=target_project.id,
         request_number=request_number,
         title=payload.title,
         description=payload.description,
@@ -253,8 +308,9 @@ async def create_request(
         impact=payload.impact.value,
         urgency=payload.urgency.value,
         requester_membership_id=actor.membership_id,
+        requester_user_id=actor.user_id,
         requester_kind=actor.user_kind,
-        customer_account_ref=actor.customer_account_ref,
+        customer_account_ref=customer_ref,
         department_id=department.id if department is not None else None,
         proposed_departments_json=[department.code] if department is not None else [],
         due_at=payload.due_at,
@@ -272,6 +328,7 @@ async def create_request(
         organization_id=actor.organization_id,
         request_id=req.id,
         membership_id=actor.membership_id,
+        user_id=actor.user_id,
         participant_role="REQUESTER",
     )
     await session.commit()
@@ -295,8 +352,10 @@ async def list_requests_for_actor(
     status: str | None = None,
     department_id: str | None = None,
     priority: str | None = None,
+    settings: Settings | None = None,
 ) -> RequestListResponse:
     """Lấy danh sách yêu cầu đã lọc chặt theo tổ chức và quyền xem của người gọi."""
+    _ensure_legacy_customer_allowed(actor, settings)
     only_requester_id: str | None = None
     customer_ref: str | None = None
 
@@ -331,8 +390,10 @@ async def get_request_detail_for_actor(
     *,
     actor: AuthenticatedActor,
     request_id: str,
+    settings: Settings | None = None,
 ) -> RequestCustomerOut | RequestInternalOut:
     """Xem chi tiết một yêu cầu (tự động lọc tin nhắn và trường nội bộ nếu là khách hàng)."""
+    _ensure_legacy_customer_allowed(actor, settings)
     req = await repository.get_request_by_id(
         session,
         organization_id=actor.organization_id,
@@ -408,8 +469,10 @@ async def add_message_to_request(
     actor: AuthenticatedActor,
     request_id: str,
     payload: CreateMessageIn,
+    settings: Settings | None = None,
 ) -> RequestMessageOut:
     """Thêm tin nhắn trao đổi vào yêu cầu kèm kiểm soát phân tách hiển thị khách hàng/nội bộ."""
+    _ensure_legacy_customer_allowed(actor, settings)
     req = await repository.get_request_by_id(
         session,
         organization_id=actor.organization_id,
@@ -429,6 +492,7 @@ async def add_message_to_request(
         organization_id=actor.organization_id,
         request_id=req.id,
         author_membership_id=actor.membership_id,
+        author_user_id=actor.user_id,
         body=payload.body,
         visibility=payload.visibility.value,
         message_kind=payload.message_kind.value,
@@ -445,8 +509,10 @@ async def submit_clarification_answer(
     actor: AuthenticatedActor,
     request_id: str,
     payload: ClarificationIn,
+    settings: Settings | None = None,
 ) -> RequestCustomerOut | RequestInternalOut:
     """Gửi câu trả lời làm rõ thông tin và chuyển yêu cầu từ `NEEDS_INFORMATION` về `OPEN`."""
+    _ensure_legacy_customer_allowed(actor, settings)
     req = await repository.get_request_by_id(
         session,
         organization_id=actor.organization_id,
@@ -465,6 +531,7 @@ async def submit_clarification_answer(
         organization_id=actor.organization_id,
         request_id=req.id,
         author_membership_id=actor.membership_id,
+        author_user_id=actor.user_id,
         body=payload.answer,
         visibility=visibility,
         message_kind=MessageKind.CLARIFICATION_ANSWER.value,

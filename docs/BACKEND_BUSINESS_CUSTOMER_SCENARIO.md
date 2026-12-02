@@ -20,43 +20,43 @@ Tách quyền truy cập Customer theo từng project, giữ tương thích dữ
 
 ## Kịch bản và thứ tự triển khai
 
-| Giai đoạn | Kịch bản backend | Công việc chính | Tiêu chí hoàn tất |
-|---|---|---|---|
-| 0. Khảo sát và hợp đồng | Backend rà soát trước khi thay đổi dữ liệu | Đối chiếu model, migration, API Customer hiện tại; thống kê request thiếu `customer_account_ref`, Customer hiện có, các luồng comment/clarification/evidence/file; chốt quyền tạo project, mời, thu hồi, gỡ thành viên và đóng project. | Có danh sách module/file bị tác động, số liệu backfill, API contract và vai trò được phép quản lý project. |
-| 1. Xác minh email | Người dùng đăng ký/đăng nhập nhưng chưa xác minh email | Thêm `email_verified_at` và token dùng một lần, có hạn; gửi, xác minh và gửi lại email; đổi email thì email mới phải xác minh lại. Tái sử dụng cho Personal nếu phù hợp kiến trúc hiện có. | Email chưa xác minh không thấy/không nhận được lời mời; người dùng cũ có đường xác minh; token hết hạn hoặc đã dùng không thể dùng lại. |
-| 2. Project và backfill | Dữ liệu Customer cũ được chuyển sang project | Tạo `Project`, `ProjectMember`, `ProjectInvitation`; thêm `requests.project_id` nullable; tạo project mặc định cho mỗi cặp `(org_id, customer_account_ref)`; gán request và tạo ProjectMember cho Customer cũ. | Migration lặp lại an toàn; báo cáo số request/member đã gán; dữ liệu thiếu khách hàng đi vào project cách ly không có Customer member. |
-| 3. Cưỡng chế project scope | Customer truy cập request trong một project cụ thể | Tạo dependency dùng chung: xác thực user → ProjectMember active → Project active → trả scope lấy từ DB. Áp dụng cho request, comment, clarification, evidence, download/signed URL và storage key. Kiểm tra project của request cha. | Truy cập project khác trả 404; việc gỡ member hoặc đóng project chặn từ request kế tiếp; user chỉ có ProjectMember không gọi được API nội bộ. |
-| 4. Project và invitation API | Business mời Customer; Customer phản hồi trong Thông báo | API quản lý project, invitation, member và trạng thái project; API liệt kê/đánh dấu đã xem/chấp nhận/từ chối lời mời; chỉ trả lời mời sau đăng nhập theo email đã xác minh. | Business chỉ thao tác khi có quyền; Customer không thể gửi customer/org scope tùy ý; trạng thái và mã lỗi nhất quán. |
-| 5. Bắt buộc `project_id` | Mọi request Customer đã nằm trong project | Sau khi backfill và kiểm tra dữ liệu, đặt `requests.project_id NOT NULL`; loại bỏ đường truy cập Customer cũ dựa riêng trên `customer_account_ref`. Triển khai qua feature flag/staging trước. | Không còn request Customer bị bỏ trống project; mọi đường Customer đều qua project scope; có phương án rollback migration. |
-| 6. Kiểm thử và bàn giao | Backend sẵn sàng cho frontend Business/Customer | Chạy kiểm thử tích hợp, kiểm tra migration trên dữ liệu mẫu/staging, cập nhật API docs và ví dụ lỗi. Frontend có thể tích hợp mock từ giai đoạn 4. | Các ca kiểm thử bắt buộc bên dưới đạt; API contract được công bố; không còn lỗi truy cập chéo. |
+| Giai đoạn                    | Kịch bản backend                                         | Công việc chính                                                                                                                                                                                                                         | Tiêu chí hoàn tất                                                                                                                             |
+| ---------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Khảo sát và hợp đồng      | Backend rà soát trước khi thay đổi dữ liệu               | Đối chiếu model, migration, API Customer hiện tại; thống kê request thiếu `customer_account_ref`, Customer hiện có, các luồng comment/clarification/evidence/file; chốt quyền tạo project, mời, thu hồi, gỡ thành viên và đóng project. | Có danh sách module/file bị tác động, số liệu backfill, API contract và vai trò được phép quản lý project.                                    |
+| 1. Xác minh email            | Người dùng đăng ký/đăng nhập nhưng chưa xác minh email   | Thêm `email_verified_at` và token dùng một lần, có hạn; gửi, xác minh và gửi lại email; đổi email thì email mới phải xác minh lại. Tái sử dụng cho Personal nếu phù hợp kiến trúc hiện có.                                              | Email chưa xác minh không thấy/không nhận được lời mời; người dùng cũ có đường xác minh; token hết hạn hoặc đã dùng không thể dùng lại.       |
+| 2. Project và backfill       | Dữ liệu Customer cũ được chuyển sang project             | Tạo `Project`, `ProjectMember`, `ProjectInvitation`; thêm `requests.project_id` nullable; tạo project mặc định cho mỗi cặp `(org_id, customer_account_ref)`; gán request và tạo ProjectMember cho Customer cũ.                          | Migration lặp lại an toàn; báo cáo số request/member đã gán; dữ liệu thiếu khách hàng đi vào project cách ly không có Customer member.        |
+| 3. Cưỡng chế project scope   | Customer truy cập request trong một project cụ thể       | Tạo dependency dùng chung: xác thực user → ProjectMember active → Project active → trả scope lấy từ DB. Áp dụng cho request, comment, clarification, evidence, download/signed URL và storage key. Kiểm tra project của request cha.    | Truy cập project khác trả 404; việc gỡ member hoặc đóng project chặn từ request kế tiếp; user chỉ có ProjectMember không gọi được API nội bộ. |
+| 4. Project và invitation API | Business mời Customer; Customer phản hồi trong Thông báo | API quản lý project, invitation, member và trạng thái project; API liệt kê/đánh dấu đã xem/chấp nhận/từ chối lời mời; chỉ trả lời mời sau đăng nhập theo email đã xác minh.                                                             | Business chỉ thao tác khi có quyền; Customer không thể gửi customer/org scope tùy ý; trạng thái và mã lỗi nhất quán.                          |
+| 5. Bắt buộc `project_id`     | Mọi request Customer đã nằm trong project                | Sau khi backfill và kiểm tra dữ liệu, đặt `requests.project_id NOT NULL`; loại bỏ đường truy cập Customer cũ dựa riêng trên `customer_account_ref`. Triển khai qua feature flag/staging trước.                                          | Không còn request Customer bị bỏ trống project; mọi đường Customer đều qua project scope; có phương án rollback migration.                    |
+| 6. Kiểm thử và bàn giao      | Backend sẵn sàng cho frontend Business/Customer          | Chạy kiểm thử tích hợp, kiểm tra migration trên dữ liệu mẫu/staging, cập nhật API docs và ví dụ lỗi. Frontend có thể tích hợp mock từ giai đoạn 4.                                                                                      | Các ca kiểm thử bắt buộc bên dưới đạt; API contract được công bố; không còn lỗi truy cập chéo.                                                |
 
 ## API contract dự kiến
 
 Tên đường dẫn dưới đây là đề xuất để thống nhất trong giai đoạn 0; backend cần giữ quy ước router hiện có của repo.
 
-| Nhóm | Thao tác cần có | Yêu cầu bảo mật |
-|---|---|---|
-| Business projects | Liệt kê/tạo project; đóng hoặc lưu trữ project | Membership và quyền quản lý đã được backend xác định; chỉ Business gửi `customer_account_ref` khi tạo project. |
-| Business invitations | Tạo/gia hạn, liệt kê pending, thu hồi lời mời | Email lưu dạng trim + lowercase; unique pending theo `(project_id, invited_email)`; chặn project đã đóng. |
-| Business members | Liệt kê/gỡ thành viên project | Gỡ thành viên đổi trạng thái ProjectMember; quyền mất hiệu lực ở request tiếp theo; không xóa Membership cấp tổ chức vì Customer không có Membership đó. |
-| Customer notifications | Liệt kê lời mời phù hợp, đánh dấu đã xem | Chỉ sau đăng nhập; chỉ email đã xác minh khớp mới thấy. Chưa xác minh thì trả danh sách rỗng cùng cờ/gợi ý xác minh, không tiết lộ lời mời. |
-| Customer invitation response | Chấp nhận hoặc từ chối | Chấp nhận phải kiểm tra lại trong transaction: lời mời pending, chưa hết hạn, email verified khớp và project active. |
-| Customer project workspace | Liệt kê project đã tham gia; request/comment/clarification/evidence theo project | Mọi endpoint nhận `project_id` và đi qua cùng dependency scope; không tin `org_id`, `customer_account_ref` hay quyền do client gửi. |
-| Email verification | Gửi lại/xác minh email | Token dùng một lần, lưu hash, có hạn; không ghi token thô vào log. |
+| Nhóm                         | Thao tác cần có                                                                  | Yêu cầu bảo mật                                                                                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Business projects            | Liệt kê/tạo project; đóng hoặc lưu trữ project                                   | Membership và quyền quản lý đã được backend xác định; chỉ Business gửi `customer_account_ref` khi tạo project.                                           |
+| Business invitations         | Tạo/gia hạn, liệt kê pending, thu hồi lời mời                                    | Email lưu dạng trim + lowercase; unique pending theo `(project_id, invited_email)`; chặn project đã đóng.                                                |
+| Business members             | Liệt kê/gỡ thành viên project                                                    | Gỡ thành viên đổi trạng thái ProjectMember; quyền mất hiệu lực ở request tiếp theo; không xóa Membership cấp tổ chức vì Customer không có Membership đó. |
+| Customer notifications       | Liệt kê lời mời phù hợp, đánh dấu đã xem                                         | Chỉ sau đăng nhập; chỉ email đã xác minh khớp mới thấy. Chưa xác minh thì trả danh sách rỗng cùng cờ/gợi ý xác minh, không tiết lộ lời mời.              |
+| Customer invitation response | Chấp nhận hoặc từ chối                                                           | Chấp nhận phải kiểm tra lại trong transaction: lời mời pending, chưa hết hạn, email verified khớp và project active.                                     |
+| Customer project workspace   | Liệt kê project đã tham gia; request/comment/clarification/evidence theo project | Mọi endpoint nhận `project_id` và đi qua cùng dependency scope; không tin `org_id`, `customer_account_ref` hay quyền do client gửi.                      |
+| Email verification           | Gửi lại/xác minh email                                                           | Token dùng một lần, lưu hash, có hạn; không ghi token thô vào log.                                                                                       |
 
 ## Trạng thái và xử lý lời mời
 
 Trạng thái: `pending`, `accepted`, `declined`, `revoked`, `expired`.
 
-| Tình huống | Kết quả API |
-|---|---|
-| Email chưa xác minh hoặc không khớp | `404` / `NOT_FOUND`; không tiết lộ lời mời có tồn tại. |
-| Đã thu hồi | `INVITATION_REVOKED`; UI làm mới Thông báo. |
-| Hết hạn | `INVITATION_EXPIRED`; UI làm mới Thông báo. |
-| Project đã đóng/lưu trữ | `PROJECT_UNAVAILABLE`. |
-| Chấp nhận lặp bởi cùng user | Thành công idempotent. |
-| Từ chối lời mời đã hết hạn | Idempotent, không trả lỗi nghiệp vụ gây nhiễu. |
-| Người từng bị gỡ được mời lại | Kích hoạt lại ProjectMember cũ, cập nhật role và `joined_at`; không tạo bản ghi trùng. |
+| Tình huống                          | Kết quả API                                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Email chưa xác minh hoặc không khớp | `404` / `NOT_FOUND`; không tiết lộ lời mời có tồn tại.                                 |
+| Đã thu hồi                          | `INVITATION_REVOKED`; UI làm mới Thông báo.                                            |
+| Hết hạn                             | `INVITATION_EXPIRED`; UI làm mới Thông báo.                                            |
+| Project đã đóng/lưu trữ             | `PROJECT_UNAVAILABLE`.                                                                 |
+| Chấp nhận lặp bởi cùng user         | Thành công idempotent.                                                                 |
+| Từ chối lời mời đã hết hạn          | Idempotent, không trả lỗi nghiệp vụ gây nhiễu.                                         |
+| Người từng bị gỡ được mời lại       | Kích hoạt lại ProjectMember cũ, cập nhật role và `joined_at`; không tạo bản ghi trùng. |
 
 ### Quy tắc transaction và cạnh tranh
 

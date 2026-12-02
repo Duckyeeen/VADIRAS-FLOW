@@ -102,6 +102,7 @@ async def list_requests(
     organization_id: str,
     page: int,
     page_size: int,
+    project_id: str | None = None,
     only_requester_membership_id: str | None = None,
     customer_account_ref: str | None = None,
     request_type: str | None = None,
@@ -111,6 +112,9 @@ async def list_requests(
 ) -> tuple[list[Request], int]:
     """Truy vấn danh sách yêu cầu có lọc quyền sở hữu, lọc tiêu chí và phân trang."""
     filters: list[sa.ColumnElement[bool]] = [Request.organization_id == organization_id]
+
+    if project_id is not None:
+        filters.append(Request.project_id == project_id)
 
     if only_requester_membership_id is not None:
         if customer_account_ref:
@@ -152,8 +156,10 @@ async def add_participant_if_missing(
     *,
     organization_id: str,
     request_id: str,
-    membership_id: str,
+    membership_id: str | None,
     participant_role: str,
+    user_id: str | None = None,
+    project_member_id: str | None = None,
 ) -> None:
     """Thêm thành viên tham gia vào yêu cầu nếu chưa tồn tại vai trò tương ứng."""
     exists_stmt = sa.select(RequestParticipant.id).where(
@@ -167,6 +173,8 @@ async def add_participant_if_missing(
                 organization_id=organization_id,
                 request_id=request_id,
                 membership_id=membership_id,
+                user_id=user_id,
+                project_member_id=project_member_id,
                 participant_role=participant_role,
             )
         )

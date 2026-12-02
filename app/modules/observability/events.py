@@ -42,7 +42,8 @@ DOMAIN_EVENT_TYPES: frozenset[str] = frozenset(
 async def enqueue_outbox_event(
     session: AsyncSession,
     *,
-    organization_id: str,
+    organization_id: str | None = None,
+    personal_workspace_id: str | None = None,
     event_type: str,
     aggregate_type: str,
     aggregate_id: str,
@@ -64,6 +65,7 @@ async def enqueue_outbox_event(
 
     ev = OutboxEvent(
         organization_id=organization_id,
+        personal_workspace_id=personal_workspace_id,
         event_id=str(uuid4()),
         event_type=event_type.strip().upper(),
         aggregate_type=aggregate_type,

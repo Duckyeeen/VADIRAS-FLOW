@@ -85,6 +85,8 @@ async def seeded_env(
         jwt_secret_key="khoa_bi_mat_kiem_thu_cuc_bo_du_do_dai_32_ky_tu",
         jwt_access_token_expire_minutes=15,
         jwt_refresh_token_expire_days=7,
+        customer_project_scope_enforced=True,
+        legacy_customer_ref_fallback_enabled=True,
     )
 
     async with session_factory() as session:
@@ -125,6 +127,10 @@ async def seeded_env(
         perm_agents_read = Permission(code="agents:read", description="Xem danh sách trợ lý AI")
         perm_workflows_manage = Permission(code="workflows:manage", description="Đề xuất và quản lý quy trình")
         perm_approvals_decide = Permission(code="approvals:decide", description="Phê duyệt hoặc từ chối thay đổi")
+        perm_projects_read = Permission(code="projects:read", description="Xem danh sách dự án")
+        perm_projects_manage = Permission(code="projects:manage", description="Tạo, đóng và lưu trữ dự án")
+        perm_project_inv_manage = Permission(code="project_invitations:manage", description="Mời và thu hồi lời mời dự án")
+        perm_project_mem_manage = Permission(code="project_members:manage", description="Xem và gỡ thành viên dự án")
         session.add_all(
             [
                 perm_users_read,
@@ -138,6 +144,10 @@ async def seeded_env(
                 perm_agents_read,
                 perm_workflows_manage,
                 perm_approvals_decide,
+                perm_projects_read,
+                perm_projects_manage,
+                perm_project_inv_manage,
+                perm_project_mem_manage,
             ]
         )
         await session.flush()
@@ -163,6 +173,10 @@ async def seeded_env(
                 RolePermission(role_id=role_admin_a.id, permission_id=perm_agents_read.id),
                 RolePermission(role_id=role_admin_a.id, permission_id=perm_workflows_manage.id),
                 RolePermission(role_id=role_admin_a.id, permission_id=perm_approvals_decide.id),
+                RolePermission(role_id=role_admin_a.id, permission_id=perm_projects_read.id),
+                RolePermission(role_id=role_admin_a.id, permission_id=perm_projects_manage.id),
+                RolePermission(role_id=role_admin_a.id, permission_id=perm_project_inv_manage.id),
+                RolePermission(role_id=role_admin_a.id, permission_id=perm_project_mem_manage.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_users_read.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_depts_read.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_req_create.id),
@@ -173,6 +187,10 @@ async def seeded_env(
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_agents_read.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_workflows_manage.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_approvals_decide.id),
+                RolePermission(role_id=role_mgr_a.id, permission_id=perm_projects_read.id),
+                RolePermission(role_id=role_mgr_a.id, permission_id=perm_projects_manage.id),
+                RolePermission(role_id=role_mgr_a.id, permission_id=perm_project_inv_manage.id),
+                RolePermission(role_id=role_mgr_a.id, permission_id=perm_project_mem_manage.id),
                 RolePermission(role_id=role_emp_a.id, permission_id=perm_depts_read.id),
                 RolePermission(role_id=role_emp_a.id, permission_id=perm_req_create.id),
                 RolePermission(role_id=role_emp_a.id, permission_id=perm_req_read_own.id),

@@ -10,7 +10,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 DEFAULT_EMBEDDING_DIMENSIONS = 64
 
@@ -44,10 +44,17 @@ class MemoryReviewStatus(str, Enum):
     REVOKED = "REVOKED"
 
 
-class MemoryItem(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
-    """Một mục tri thức hoặc kinh nghiệm xử lý gắn chặt với tổ chức và phân loại quyền xem."""
+class MemoryItem(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
+    """Một mục tri thức hoặc kinh nghiệm xử lý gắn chặt với tổ chức hoặc không gian cá nhân."""
 
     __tablename__ = "memory_items"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_memory_items_owner_scope_xor",
+        ),
+    )
 
     department_id: Mapped[str | None] = mapped_column(
         sa.String(36),

@@ -35,11 +35,19 @@ async def _seed_workflow_run_record(
     emp_membership_id = str(seeded_env["emp_membership_id"])
 
     async with session_factory() as session:
+        from app.modules.projects.repository import ensure_internal_quarantine_project
+
         emp_mem = (
             await session.execute(sa.select(Membership).where(Membership.id == emp_membership_id))
         ).scalar_one()
+        quarantine_prj = await ensure_internal_quarantine_project(
+            session,
+            organization_id=org_a_id,
+            created_by_user_id=emp_mem.user_id,
+        )
         req = Request(
             organization_id=org_a_id,
+            project_id=quarantine_prj.id,
             request_number=f"REQ-T-{uuid4().hex[:6]}",
             title="Kiểm thử quy trình Temporal",
             description="Kiểm tra điều phối bền vững trên Temporal",

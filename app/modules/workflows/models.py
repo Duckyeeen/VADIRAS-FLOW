@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, JSONType
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class WorkflowVersionStatus(str, Enum):
@@ -57,12 +57,32 @@ class NodeRunStatus(str, Enum):
     BLOCKED = "BLOCKED"
 
 
-class WorkflowDefinition(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class WorkflowDefinition(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Định nghĩa cấp cao của một quy trình (gom các phiên bản theo thời gian)."""
 
     __tablename__ = "workflow_definitions"
     __table_args__ = (
-        sa.UniqueConstraint("organization_id", "code", name="uq_workflow_definitions_org_code"),
+        sa.Index(
+            "uq_workflow_definitions_org_code",
+            "organization_id",
+            "code",
+            unique=True,
+            sqlite_where=sa.text("organization_id IS NOT NULL"),
+            postgresql_where=sa.text("organization_id IS NOT NULL"),
+        ),
+        sa.Index(
+            "uq_workflow_definitions_personal_code",
+            "personal_workspace_id",
+            "code",
+            unique=True,
+            sqlite_where=sa.text("personal_workspace_id IS NOT NULL"),
+            postgresql_where=sa.text("personal_workspace_id IS NOT NULL"),
+        ),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_workflow_definitions_owner_scope_xor",
+        ),
     )
 
     code: Mapped[str] = mapped_column(sa.String(128), nullable=False)
@@ -89,12 +109,17 @@ class WorkflowDefinition(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Ba
     )
 
 
-class WorkflowVersion(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class WorkflowVersion(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Một phiên bản cụ thể của sơ đồ quy trình (khi đã `PUBLISHED` thì bất biến tuyệt đối)."""
 
     __tablename__ = "workflow_versions"
     __table_args__ = (
         sa.UniqueConstraint("workflow_definition_id", "version_number", name="uq_workflow_versions_def_num"),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_workflow_versions_owner_scope_xor",
+        ),
     )
 
     workflow_definition_id: Mapped[str] = mapped_column(
@@ -129,12 +154,32 @@ class WorkflowVersion(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base)
     definition: Mapped[WorkflowDefinition] = relationship("WorkflowDefinition", back_populates="versions")
 
 
-class WorkflowRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class WorkflowRun(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Một lượt thực thi cụ thể gắn chặt vào đúng mã phiên bản và mã băm bất biến của sơ đồ."""
 
     __tablename__ = "workflow_runs"
     __table_args__ = (
-        sa.UniqueConstraint("organization_id", "idempotency_key", name="uq_workflow_runs_org_idempotency"),
+        sa.Index(
+            "uq_workflow_runs_org_idempotency",
+            "organization_id",
+            "idempotency_key",
+            unique=True,
+            sqlite_where=sa.text("organization_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+            postgresql_where=sa.text("organization_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+        ),
+        sa.Index(
+            "uq_workflow_runs_personal_idempotency",
+            "personal_workspace_id",
+            "idempotency_key",
+            unique=True,
+            sqlite_where=sa.text("personal_workspace_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+            postgresql_where=sa.text("personal_workspace_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+        ),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_workflow_runs_owner_scope_xor",
+        ),
     )
 
     request_id: Mapped[str] = mapped_column(
@@ -175,12 +220,17 @@ class WorkflowRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     result_summary_json: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
 
 
-class WorkflowNodeRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class WorkflowNodeRun(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu vết trạng thái, số lần thử và tóm tắt kết quả của từng bước trong lượt chạy."""
 
     __tablename__ = "workflow_node_runs"
     __table_args__ = (
         sa.UniqueConstraint("workflow_run_id", "node_id", "attempt", name="uq_node_runs_run_node_attempt"),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_workflow_node_runs_owner_scope_xor",
+        ),
     )
 
     workflow_run_id: Mapped[str] = mapped_column(
@@ -207,10 +257,17 @@ class WorkflowNodeRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base)
     finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 
 
-class WorkflowReplanProposal(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class WorkflowReplanProposal(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Đề xuất lập lại sơ đồ mới khi quy trình gặp bế tắc (không sửa đè bản đang chạy)."""
 
     __tablename__ = "workflow_replan_proposals"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_workflow_replan_proposals_owner_scope_xor",
+        ),
+    )
 
     workflow_run_id: Mapped[str] = mapped_column(
         sa.String(36),

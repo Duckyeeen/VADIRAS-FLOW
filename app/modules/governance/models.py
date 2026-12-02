@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, JSONType
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class PolicyEffect(str, Enum):
@@ -81,10 +81,17 @@ class PolicyRule(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     policy_set: Mapped[PolicySet] = relationship("PolicySet", back_populates="rules")
 
 
-class PolicyDecision(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class PolicyDecision(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu vết mọi lượt đánh giá quy tắc trước khi thực thi hành động có tác động ngoài."""
 
     __tablename__ = "policy_decisions"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_policy_decisions_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str | None] = mapped_column(
         sa.String(36),
@@ -111,10 +118,17 @@ class PolicyDecision(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     reason: Mapped[str] = mapped_column(sa.Text, default="", nullable=False)
 
 
-class ApprovalRequest(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class ApprovalRequest(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Yêu cầu phê duyệt gắn chặt 7 yếu tố: phiên bản, bước, hành động, mã băm, phạm vi, chính sách, hạn."""
 
     __tablename__ = "approval_requests"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_approval_requests_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -163,10 +177,17 @@ class ApprovalRequest(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base)
     )
 
 
-class ApprovalDecision(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class ApprovalDecision(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Quyết định đồng ý hoặc từ chối kèm danh tính người duyệt và kết quả kiểm tra thẩm quyền."""
 
     __tablename__ = "approval_decisions"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_approval_decisions_owner_scope_xor",
+        ),
+    )
 
     approval_request_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -174,10 +195,15 @@ class ApprovalDecision(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base
         nullable=False,
         unique=True,
     )
-    approver_membership_id: Mapped[str] = mapped_column(
+    approver_membership_id: Mapped[str | None] = mapped_column(
         sa.String(36),
         sa.ForeignKey("memberships.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    approver_user_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
     )
     decision: Mapped[str] = mapped_column(sa.String(32), nullable=False)
     rationale: Mapped[str] = mapped_column(sa.Text, default="", nullable=False)
@@ -190,15 +216,22 @@ class ApprovalDecision(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base
     )
 
 
-class PermissionGrant(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class PermissionGrant(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Giấy phép phạm vi hẹp, có thời hạn, cấp riêng cho trợ lý AI thực thi một tác vụ cụ thể."""
 
     __tablename__ = "permission_grants"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_permission_grants_owner_scope_xor",
+        ),
+    )
 
-    agent_identity_id: Mapped[str] = mapped_column(
+    agent_identity_id: Mapped[str | None] = mapped_column(
         sa.String(36),
         sa.ForeignKey("agent_identities.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     workflow_run_id: Mapped[str | None] = mapped_column(

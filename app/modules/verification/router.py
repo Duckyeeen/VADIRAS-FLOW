@@ -5,8 +5,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.db.session import get_db_session
-from app.modules.identity.dependencies import get_current_actor
+from app.modules.identity.dependencies import get_app_settings, get_current_actor
 from app.modules.identity.service import AuthenticatedActor
 
 from . import service
@@ -28,10 +29,11 @@ async def get_request_verification(
     request_id: str,
     actor: AuthenticatedActor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
 ) -> RequestVerificationResponse:
     """Trả về trạng thái xác minh và bằng chứng (lọc bỏ bằng chứng nội bộ nếu là khách hàng)."""
     return await service.get_request_verification_for_actor(
-        session, actor=actor, request_id=request_id
+        session, actor=actor, request_id=request_id, settings=settings
     )
 
 

@@ -49,3 +49,20 @@ class OrgScopedMixin:
         nullable=False,
         index=True,
     )
+
+
+class DualScopeMixin:
+    """Hỗ trợ dữ liệu thuộc đúng một chủ sở hữu: tổ chức (`organization_id`) hoặc cá nhân (`personal_workspace_id`)."""
+
+    organization_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    personal_workspace_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("personal_workspaces.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )

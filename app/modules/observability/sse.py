@@ -107,3 +107,104 @@ async def stream_workflow_run_events(
                 break
     finally:
         active_broadcaster.unsubscribe(run_id, queue)
+
+
+async def stream_personal_workflow_run_events(
+    session: AsyncSession,
+    *,
+    personal_workspace_id: str,
+    run_id: str,
+    once: bool = False,
+    broadcaster: OutboxBroadcaster | None = None,
+) -> AsyncIterator[str]:
+    """Phát luồng SSE tiến độ cho một lượt chạy thuộc không gian Personal (lọc chặt `personal_workspace_id`)."""
+    from app.modules.workflows.models import WorkflowNodeRun, WorkflowRun
+
+    run = (
+        await session.execute(
+            sa.select(WorkflowRun).where(
+                WorkflowRun.id == run_id,
+                WorkflowRun.personal_workspace_id == personal_workspace_id,
+                WorkflowRun.organization_id.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if run is None:
+        return
+
+    node_runs = list(
+        (
+            await session.execute(
+                sa.select(WorkflowNodeRun)
+                .where(
+                    WorkflowNodeRun.personal_workspace_id == personal_workspace_id,
+                    WorkflowNodeRun.workflow_run_id == run_id,
+                )
+                .order_by(WorkflowNodeRun.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    snapshot_payload = {
+        "workflow_run_id": run.id,
+        "request_id": run.request_id,
+        "status": run.status,
+        "workflow_version_id": run.workflow_version_id,
+        "replan_count": run.replan_count,
+        "node_runs": [
+            {
+                "node_id": nr.node_id,
+                "node_type": nr.node_type,
+                "status": nr.status,
+                "attempt": nr.attempt,
+            }
+            for nr in node_runs
+        ],
+    }
+    yield _format_sse("snapshot", snapshot_payload, event_id=f"snapshot-{run.id}")
+
+    ev_stmt = (
+        sa.select(OutboxEvent)
+        .where(
+            OutboxEvent.personal_workspace_id == personal_workspace_id,
+            OutboxEvent.organization_id.is_(None),
+            OutboxEvent.workflow_run_id == run_id,
+        )
+        .order_by(OutboxEvent.occurred_at.asc(), OutboxEvent.id.asc())
+    )
+    for ev in (await session.execute(ev_stmt)).scalars().all():
+        yield _format_sse(
+            ev.event_type,
+            {
+                "event_id": ev.event_id,
+                "event_type": ev.event_type,
+                "occurred_at": ev.occurred_at.isoformat(),
+                "workflow_run_id": ev.workflow_run_id,
+                "request_id": ev.request_id,
+                "actor_type": ev.actor_type,
+                "actor_id": ev.actor_id,
+                "payload": dict(ev.payload_json or {}),
+            },
+            event_id=ev.event_id,
+        )
+
+    if once or run.status in TERMINAL_RUN_STATUSES:
+        return
+
+    active_broadcaster = broadcaster or default_broadcaster
+    queue = active_broadcaster.subscribe(run_id)
+    try:
+        for _ in range(3):
+            try:
+                item = await asyncio.wait_for(queue.get(), timeout=1.0)
+                yield _format_sse(
+                    str(item.get("event_type") or "WORKFLOW_EVENT"),
+                    item,
+                    event_id=str(item.get("event_id") or ""),
+                )
+            except asyncio.TimeoutError:
+                yield _format_sse("ping", {"workflow_run_id": run_id})
+                break
+    finally:
+        active_broadcaster.unsubscribe(run_id, queue)
