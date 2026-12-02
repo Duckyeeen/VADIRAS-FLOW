@@ -1,12 +1,5 @@
-"""Giao diện gửi thông báo tới khách hàng hoặc người gửi yêu cầu."""
+"""Cầu nối gửi thông báo kèm che giấu dữ liệu nhạy cảm ủy quyền sang `app.adapters.notifier`."""
 
-from .schemas import InboundRequest, ProposedAction
+from app.adapters.notifier import send_notification
 
-
-def send_notification(request: InboundRequest, action: ProposedAction) -> bool:
-    """Gửi thông báo đã được cho phép đối với yêu cầu ``InboundRequest``.
-
-    Tham số ``action`` cung cấp đích nhận và nội dung bản nháp; hàm trả về ``True``
-    khi thông báo đã được gửi đi thành công.
-    """
-    raise NotImplementedError
+__all__ = ["send_notification"]

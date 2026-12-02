@@ -167,4 +167,7 @@ async def test_demo_seed_is_idempotent_across_repeated_runs(
     assert summary_1.users_count == 7
     assert summary_1.agents_count == 9
     assert summary_1.requests_count == 5
+    assert summary_1.workflows_count == 5
+    assert summary_1.memory_items_count == 27
+    assert summary_1.sla_policies_count == 7
     assert summary_2 == summary_1
