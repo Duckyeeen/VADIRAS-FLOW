@@ -52,14 +52,16 @@ from app.modules.requests.models import (
 
 # Mật khẩu chung chỉ dùng để thử nghiệm và trình diễn cục bộ
 DEMO_DEV_PASSWORD = "VadirasDemo#2026"
+DEMO_ORG_CODE = "VDR"
 
+# 6 phòng ban kèm mã 1 chữ cái tiếng Anh duy nhất: S, E, D, C, P, M
 DEMO_DEPARTMENTS = (
-    ("SUPPORT", "Hỗ trợ khách hàng", "Tiếp nhận và phân loại yêu cầu từ khách hàng và người dùng."),
-    ("ENGINEERING", "Kỹ thuật phần mềm", "Xử lý lỗi hệ thống, sự cố dịch vụ và chỉnh sửa mã nguồn."),
-    ("DEVOPS", "Vận hành hạ tầng", "Quản lý cấu hình môi trường, triển khai và độ ổn định hệ thống."),
-    ("SECURITY", "An toàn thông tin", "Đánh giá rủi ro bảo mật, quyền truy cập và kiểm toán."),
-    ("PRODUCT", "Quản lý sản phẩm", "Điều phối tiếp nhận khách hàng mới và tính năng sản phẩm."),
-    ("MANAGEMENT", "Ban quản lý", "Phê duyệt thay đổi rủi ro cao và điều phối liên phòng ban."),
+    ("SUPPORT", "S", "Hỗ trợ khách hàng", "Tiếp nhận và phân loại yêu cầu từ khách hàng và người dùng."),
+    ("ENGINEERING", "E", "Kỹ thuật phần mềm", "Xử lý lỗi hệ thống, sự cố dịch vụ và chỉnh sửa mã nguồn."),
+    ("DEVOPS", "D", "Vận hành hạ tầng", "Quản lý cấu hình môi trường, triển khai và độ ổn định hệ thống."),
+    ("SECURITY", "C", "An toàn thông tin", "Đánh giá rủi ro bảo mật, quyền truy cập và kiểm toán."),
+    ("PRODUCT", "P", "Quản lý sản phẩm", "Điều phối tiếp nhận khách hàng mới và tính năng sản phẩm."),
+    ("MANAGEMENT", "M", "Ban quản lý", "Phê duyệt thay đổi rủi ro cao và điều phối liên phòng ban."),
 )
 
 DEMO_PERMISSIONS = (
@@ -138,13 +140,13 @@ DEMO_ROLES: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 DEMO_USERS = (
-    ("admin@vadiras.local", "Quản trị Hệ thống Demo", "MANAGEMENT", UserKind.EMPLOYEE, None, "admin"),
-    ("manager@vadiras.local", "Trưởng nhóm Kỹ thuật", "ENGINEERING", UserKind.EMPLOYEE, None, "department_manager"),
-    ("security@vadiras.local", "Kiểm toán Bảo mật", "SECURITY", UserKind.EMPLOYEE, None, "security_auditor"),
-    ("worker@vadiras.local", "Kỹ sư Vận hành", "DEVOPS", UserKind.EMPLOYEE, None, "worker"),
-    ("employee@vadiras.local", "Nhân viên Sản phẩm", "PRODUCT", UserKind.EMPLOYEE, None, "employee"),
-    ("customer.a@acme.local", "Đại diện Khách hàng Acme", None, UserKind.CUSTOMER_CONTACT, "CUST-ACME", "customer_contact"),
-    ("customer.b@globex.local", "Đại diện Khách hàng Globex", None, UserKind.CUSTOMER_CONTACT, "CUST-GLOBEX", "customer_contact"),
+    ("admin@vadiras.local", "Quản trị Hệ thống Demo", "MANAGEMENT", UserKind.EMPLOYEE, None, "0001", "admin"),
+    ("manager@vadiras.local", "Trưởng nhóm Kỹ thuật", "ENGINEERING", UserKind.EMPLOYEE, None, "0002", "department_manager"),
+    ("security@vadiras.local", "Kiểm toán Bảo mật", "SECURITY", UserKind.EMPLOYEE, None, "0003", "security_auditor"),
+    ("worker@vadiras.local", "Kỹ sư Vận hành", "DEVOPS", UserKind.EMPLOYEE, None, "0004", "worker"),
+    ("employee@vadiras.local", "Nhân viên Sản phẩm", "PRODUCT", UserKind.EMPLOYEE, None, "0005", "employee"),
+    ("customer.a@acme.local", "Đại diện Khách hàng Acme", None, UserKind.CUSTOMER_CONTACT, "CUST-ACME", None, "customer_contact"),
+    ("customer.b@globex.local", "Đại diện Khách hàng Globex", None, UserKind.CUSTOMER_CONTACT, "CUST-GLOBEX", None, "customer_contact"),
 )
 
 DEMO_AGENTS = (
@@ -185,16 +187,20 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
     if org is None:
         org = Organization(
             slug="vadiras-demo",
+            org_code=DEMO_ORG_CODE,
             name="VADIRAS FLOW Demo Enterprise",
             is_active=True,
             settings_json={"demo_mode": True},
         )
         session.add(org)
         await session.flush()
+    elif not org.org_code:
+        org.org_code = DEMO_ORG_CODE
+        await session.flush()
 
-    # Bước 2: Bảo đảm đủ 6 phòng ban
+    # Bước 2: Bảo đảm đủ 6 phòng ban kèm mã 1 chữ cái tiếng Anh (S, E, D, C, P, M)
     dept_map: dict[str, Department] = {}
-    for code, name, desc in DEMO_DEPARTMENTS:
+    for code, short_code, name, desc in DEMO_DEPARTMENTS:
         dept = (
             await session.execute(
                 sa.select(Department).where(
@@ -204,8 +210,17 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
             )
         ).scalar_one_or_none()
         if dept is None:
-            dept = Department(organization_id=org.id, code=code, name=name, description=desc)
+            dept = Department(
+                organization_id=org.id,
+                code=code,
+                short_code=short_code,
+                name=name,
+                description=desc,
+            )
             session.add(dept)
+            await session.flush()
+        elif not dept.short_code:
+            dept.short_code = short_code
             await session.flush()
         dept_map[code] = dept
 
@@ -254,7 +269,7 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
     # Bước 5: Tạo 7 tài khoản thử nghiệm cục bộ và liên kết thành viên
     membership_by_email: dict[str, Membership] = {}
     shared_pw_hash = hash_password(DEMO_DEV_PASSWORD)
-    for email, full_name, dept_code, user_kind, customer_ref, role_code in DEMO_USERS:
+    for email, full_name, dept_code, user_kind, customer_ref, employee_code, role_code in DEMO_USERS:
         user = (
             await session.execute(sa.select(User).where(User.email == email))
         ).scalar_one_or_none()
@@ -286,9 +301,13 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
                 department_id=dept_map[dept_code].id if dept_code else None,
                 user_kind=user_kind.value,
                 customer_account_ref=customer_ref,
+                employee_code=employee_code,
                 status=MembershipStatus.ACTIVE.value,
             )
             session.add(membership)
+            await session.flush()
+        elif employee_code and not membership.employee_code:
+            membership.employee_code = employee_code
             await session.flush()
 
         role = role_map[role_code]

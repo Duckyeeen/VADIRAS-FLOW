@@ -18,6 +18,13 @@ from scripts.audit_customer_projects import collect_customer_project_audit
 from scripts.backfill_customer_projects import run_customer_project_backfill
 from tests.conftest import build_alembic_config
 
+# Các cột do migration chạy sau 0011 bổ sung vào bảng định danh (xem `0012_org_dept_employee_codes`)
+_POST_0011_SHIM_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("organizations", "org_code", "VARCHAR(16)"),
+    ("departments", "short_code", "VARCHAR(4)"),
+    ("memberships", "employee_code", "VARCHAR(32)"),
+)
+
 
 @pytest.mark.asyncio
 async def test_backfill_legacy_customer_and_quarantine_idempotency(tmp_path: Path) -> None:
@@ -29,6 +36,11 @@ async def test_backfill_legacy_customer_and_quarantine_idempotency(tmp_path: Pat
     await asyncio.to_thread(command.upgrade, cfg, "0010_projects_and_dual_scope")
 
     engine, session_factory = create_engine_and_session_factory(database_url)
+    # ORM đã ánh xạ các cột của migration sau 0011 (`0012_org_dept_employee_codes`).
+    # Tạm thêm các cột này để ORM ghi/đọc được ở pha 0010, rồi gỡ trước khi `upgrade head`.
+    async with engine.begin() as conn:
+        for table, column, col_type in _POST_0011_SHIM_COLUMNS:
+            await conn.execute(sa.text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
     try:
         async with session_factory() as session:
             org = Organization(slug="legacy-org", name="Legacy Org", is_active=True)
@@ -131,6 +143,9 @@ async def test_backfill_legacy_customer_and_quarantine_idempotency(tmp_path: Pat
             ).scalars().all()
             assert len(cust_mems) == 1
             assert cust_mems[0].user_kind == UserKind.CUSTOMER_CONTACT.value
+        async with engine.begin() as conn:
+            for table, column, _ in _POST_0011_SHIM_COLUMNS:
+                await conn.execute(sa.text(f"ALTER TABLE {table} DROP COLUMN {column}"))
     finally:
         await engine.dispose()
 

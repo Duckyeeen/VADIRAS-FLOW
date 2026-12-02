@@ -33,6 +33,7 @@ class Organization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "organizations"
 
     slug: Mapped[str] = mapped_column(sa.String(100), unique=True, nullable=False, index=True)
+    org_code: Mapped[str | None] = mapped_column(sa.String(16), unique=True, nullable=True, index=True)
     name: Mapped[str] = mapped_column(sa.String(200), nullable=False)
     is_active: Mapped[bool] = mapped_column(sa.Boolean, default=True, nullable=False)
     settings_json: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
@@ -47,6 +48,7 @@ class Department(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     )
 
     code: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    short_code: Mapped[str | None] = mapped_column(sa.String(4), nullable=True)
     name: Mapped[str] = mapped_column(sa.String(160), nullable=False)
     description: Mapped[str] = mapped_column(sa.String(500), default="", nullable=False)
     is_active: Mapped[bool] = mapped_column(sa.Boolean, default=True, nullable=False)
@@ -142,6 +144,7 @@ class Membership(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
         nullable=False,
     )
     customer_account_ref: Mapped[str | None] = mapped_column(sa.String(128), nullable=True, index=True)
+    employee_code: Mapped[str | None] = mapped_column(sa.String(32), nullable=True)
     status: Mapped[str] = mapped_column(
         sa.String(32),
         default=MembershipStatus.ACTIVE.value,

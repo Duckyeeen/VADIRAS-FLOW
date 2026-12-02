@@ -205,3 +205,54 @@ async def test_rbac_customer_isolation_and_organization_scoping(
     )
     assert invalid_page_res.status_code == 422
     assert invalid_page_res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+@pytest.mark.asyncio
+async def test_enterprise_login_code_authentication_and_db_roles(
+    api_client: AsyncClient,
+    seeded_env: dict[str, object],
+) -> None:
+    """Kiểm tra đăng nhập bằng mã `<MÃ_CÔNG_TY>-<MÃ_PHÒNG_BAN>-<MÃ_NHÂN_VIÊN>` (VDR-E-0002)."""
+    from data.seeds.demo_seed import seed_demo_data
+
+    password = str(seeded_env["password"])
+    session_factory: async_sessionmaker[AsyncSession] = seeded_env["session_factory"]  # type: ignore[assignment]
+    async with session_factory() as session:
+        await seed_demo_data(session)
+
+    # 1. Đăng nhập thành công với mã doanh nghiệp (chấp nhận chữ thường/khoảng trắng tự chuẩn hóa)
+    ok_res = await api_client.post(
+        "/api/v1/auth/login",
+        json={"login_code": "vdr-e-0002", "password": password},
+    )
+    assert ok_res.status_code == 200, ok_res.text
+    access_token = ok_res.json()["access_token"]
+
+    me_res = await api_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert me_res.status_code == 200
+    me = me_res.json()
+    assert me["email"] == "manager@vadiras.local"
+    assert me["organization_code"] == "VDR"
+    assert me["employee_code"] == "0002"
+    assert me["login_code"] == "VDR-E-0002"
+    assert me["department"]["short_code"] == "E"
+    assert "department_manager" in me["roles"]
+
+    # 2. Sai mã phòng ban (0002 thuộc E chứ không thuộc M) -> bị chặn 401
+    wrong_dept = await api_client.post(
+        "/api/v1/auth/login",
+        json={"login_code": "VDR-M-0002", "password": password},
+    )
+    assert wrong_dept.status_code == 401
+    assert wrong_dept.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+    # 3. Sai định dạng mã đăng nhập -> bị chặn 401 INVALID_LOGIN_CODE_FORMAT
+    bad_fmt = await api_client.post(
+        "/api/v1/auth/login",
+        json={"login_code": "VDR0002", "password": password},
+    )
+    assert bad_fmt.status_code == 401
+    assert bad_fmt.json()["error"]["code"] == "INVALID_LOGIN_CODE_FORMAT"

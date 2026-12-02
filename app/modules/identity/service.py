@@ -61,6 +61,8 @@ class AuthenticatedActor:
     roles: frozenset[str]
     permissions: frozenset[str]
     email_verified_at: datetime | None = None
+    organization_code: str | None = None
+    employee_code: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +94,7 @@ def _to_department_out(dept: Department | None) -> DepartmentOut | None:
         id=dept.id,
         organization_id=dept.organization_id,
         code=dept.code,
+        short_code=dept.short_code,
         name=dept.name,
         description=dept.description,
         is_active=dept.is_active,
@@ -128,43 +131,87 @@ def require_same_organization(actor: AuthenticatedActor, target_organization_id:
         )
 
 
+def parse_enterprise_login_code(login_code: str) -> tuple[str, str, str]:
+    """Tách chuỗi mã đăng nhập `<MÃ_CÔNG_TY>-<MÃ_PHÒNG_BAN>-<MÃ_NHÂN_VIÊN>` thành 3 thành phần chuẩn hóa.
+
+    Ví dụ: `VDR-E-0002` -> `("VDR", "E", "0002")`.
+    Ném `AuthenticationError` nếu sai định dạng 3 phần ngăn cách bởi dấu `-`.
+    """
+    parts = [segment.strip().upper() for segment in login_code.strip().split("-")]
+    if len(parts) != 3 or any(not p for p in parts):
+        raise AuthenticationError(
+            "Mã đăng nhập phải đúng định dạng <MÃ_CÔNG_TY>-<MÃ_PHÒNG_BAN>-<MÃ_NHÂN_VIÊN> (ví dụ: VDR-E-0002).",
+            code="INVALID_LOGIN_CODE_FORMAT",
+        )
+    return parts[0], parts[1], parts[2]
+
+
 async def login_user(
     session: AsyncSession,
     *,
-    email: str,
+    email: str | None = None,
+    login_code: str | None = None,
     password: str,
-    organization_slug: str | None,
+    organization_slug: str | None = None,
     settings: Settings,
 ) -> TokenResponse:
-    """Xác thực tài khoản người dùng và phát hành cặp thẻ truy cập / làm mới JWT.
+    """Xác thực tài khoản bằng email hoặc mã tổ chức-phòng ban-nhân viên và phát hành cặp thẻ JWT.
 
     Các bước xử lý:
-    1. Tìm tài khoản theo email và kiểm tra tài khoản có đang hoạt động (`is_active`) không.
-    2. Đối chiếu mật khẩu bằng thuật toán Argon2id.
-    3. Tìm tư cách thành viên đang hoạt động trong tổ chức tương ứng.
-    4. Tạo cặp thẻ `access_token` ngắn hạn và `refresh_token`, lưu mã băm thẻ làm mới xuống CSDL.
+    1. Nếu đăng nhập bằng `login_code` (VD: `VDR-E-0002`), tách 3 mã và tra cứu thành viên khớp
+       đồng thời `Organization.org_code`, `Department.short_code` và `Membership.employee_code`.
+    2. Nếu đăng nhập bằng `email`, tìm tài khoản theo email và lọc tư cách thành viên đang hoạt động.
+    3. Đối chiếu mật khẩu bằng Argon2id và kiểm tra tài khoản cùng tư cách thành viên đang `ACTIVE`.
+    4. Cấp cặp thẻ `access_token` và `refresh_token` (quyền hạn vẫn nạp từ CSDL theo RBAC).
     """
-    user = await repository.get_user_by_email(session, email)
-    if user is None or not user.is_active or not verify_password(password, user.password_hash):
-        raise AuthenticationError("Email hoặc mật khẩu không chính xác.", code="INVALID_CREDENTIALS")
-
-    memberships = await repository.get_active_membership_for_login(
-        session,
-        user_id=user.id,
-        organization_slug=organization_slug,
-    )
-    if not memberships:
-        raise AuthenticationError(
-            "Tài khoản chưa có tư cách thành viên hoạt động trong tổ chức.",
-            code="MEMBERSHIP_INACTIVE",
+    if login_code:
+        org_code, dept_short_code, emp_code = parse_enterprise_login_code(login_code)
+        membership = await repository.get_active_membership_by_login_code(
+            session,
+            org_code=org_code,
+            dept_short_code=dept_short_code,
+            employee_code=emp_code,
         )
-    if len(memberships) > 1 and not organization_slug:
-        raise AuthenticationError(
-            "Tài khoản thuộc nhiều tổ chức, vui lòng chỉ định mã tổ chức khi đăng nhập.",
-            code="ORGANIZATION_REQUIRED",
-        )
+        if membership is None or membership.user is None:
+            raise AuthenticationError(
+                "Mã đăng nhập doanh nghiệp hoặc mật khẩu không chính xác.",
+                code="INVALID_CREDENTIALS",
+            )
+        user = membership.user
+        if not user.is_active or not verify_password(password, user.password_hash):
+            raise AuthenticationError(
+                "Mã đăng nhập doanh nghiệp hoặc mật khẩu không chính xác.",
+                code="INVALID_CREDENTIALS",
+            )
+        if membership.status != MembershipStatus.ACTIVE.value:
+            raise AuthenticationError(
+                "Tài khoản chưa có tư cách thành viên hoạt động trong tổ chức.",
+                code="MEMBERSHIP_INACTIVE",
+            )
+    else:
+        if not email:
+            raise AuthenticationError("Vui lòng nhập email hoặc mã đăng nhập.", code="INVALID_CREDENTIALS")
+        user = await repository.get_user_by_email(session, email)
+        if user is None or not user.is_active or not verify_password(password, user.password_hash):
+            raise AuthenticationError("Email hoặc mật khẩu không chính xác.", code="INVALID_CREDENTIALS")
 
-    membership = memberships[0]
+        memberships = await repository.get_active_membership_for_login(
+            session,
+            user_id=user.id,
+            organization_slug=organization_slug,
+        )
+        if not memberships:
+            raise AuthenticationError(
+                "Tài khoản chưa có tư cách thành viên hoạt động trong tổ chức.",
+                code="MEMBERSHIP_INACTIVE",
+            )
+        if len(memberships) > 1 and not organization_slug:
+            raise AuthenticationError(
+                "Tài khoản thuộc nhiều tổ chức, vui lòng chỉ định mã tổ chức khi đăng nhập.",
+                code="ORGANIZATION_REQUIRED",
+            )
+
+        membership = memberships[0]
     access_token, _, _ = create_access_token(
         user_id=user.id,
         organization_id=membership.organization_id,
@@ -344,6 +391,8 @@ async def resolve_current_actor(
         membership_id=membership.id,
         organization_id=membership.organization_id,
         organization_slug=membership.organization.slug,
+        organization_code=membership.organization.org_code,
+        employee_code=membership.employee_code,
         email=membership.user.email,
         full_name=membership.user.full_name,
         user_kind=membership.user_kind,
@@ -382,11 +431,17 @@ async def resolve_current_user(
 
 def actor_to_out(actor: AuthenticatedActor) -> CurrentActorOut:
     """Chuyển thông tin người dùng hiện tại sang khuôn mẫu phản hồi API an toàn."""
+    computed_login_code: str | None = None
+    if actor.organization_code and actor.department and actor.department.short_code and actor.employee_code:
+        computed_login_code = f"{actor.organization_code}-{actor.department.short_code}-{actor.employee_code}"
     return CurrentActorOut(
         user_id=actor.user_id,
         membership_id=actor.membership_id,
         organization_id=actor.organization_id,
         organization_slug=actor.organization_slug,
+        organization_code=actor.organization_code,
+        employee_code=actor.employee_code,
+        login_code=computed_login_code,
         email=actor.email,
         full_name=actor.full_name,
         user_kind=actor.user_kind,
@@ -449,6 +504,7 @@ async def list_users_for_actor(
             email=membership.user.email,
             full_name=membership.user.full_name,
             user_kind=membership.user_kind,
+            employee_code=membership.employee_code,
             status=membership.status,
             department=_to_department_out(membership.department),
             roles=role_codes,
