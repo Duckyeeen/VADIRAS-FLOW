@@ -42,7 +42,7 @@ def _upgrade_dual_scope_table(table_name: str) -> None:
         batch_op.alter_column("organization_id", existing_type=sa.String(length=36), nullable=True)
         batch_op.add_column(sa.Column("personal_workspace_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            f"fk_{table_name}_personal_workspace_id_personal_workspaces",
+            f"fk_{table_name}_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -57,7 +57,7 @@ def _downgrade_dual_scope_table(table_name: str) -> None:
         batch_op.drop_constraint(f"ck_{table_name}_owner_scope_xor", type_="check")
         batch_op.drop_index(f"ix_{table_name}_personal_workspace_id")
         batch_op.drop_constraint(
-            f"fk_{table_name}_personal_workspace_id_personal_workspaces",
+            f"fk_{table_name}_personal_ws_id",
             type_="foreignkey",
         )
         batch_op.drop_column("personal_workspace_id")
@@ -166,7 +166,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("requester_user_id", sa.String(length=36), nullable=True))
         batch_op.add_column(sa.Column("requester_project_member_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_requests_personal_workspace_id_personal_workspaces",
+            "fk_requests_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -240,7 +240,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("user_id", sa.String(length=36), nullable=True))
         batch_op.add_column(sa.Column("project_member_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_request_participants_personal_workspace_id_personal_workspaces",
+            "fk_request_participants_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -272,7 +272,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("uploaded_by_user_id", sa.String(length=36), nullable=True))
         batch_op.add_column(sa.Column("uploaded_by_project_member_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_request_attachments_personal_workspace_id_personal_workspaces",
+            "fk_request_attachments_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -302,7 +302,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("author_user_id", sa.String(length=36), nullable=True))
         batch_op.add_column(sa.Column("author_project_member_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_request_messages_personal_workspace_id_personal_workspaces",
+            "fk_request_messages_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -333,7 +333,7 @@ def upgrade() -> None:
         batch_op.alter_column("organization_id", existing_type=sa.String(length=36), nullable=True)
         batch_op.add_column(sa.Column("personal_workspace_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_workflow_definitions_personal_workspace_id_personal_workspaces",
+            "fk_workflow_definitions_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -364,7 +364,7 @@ def upgrade() -> None:
         batch_op.alter_column("organization_id", existing_type=sa.String(length=36), nullable=True)
         batch_op.add_column(sa.Column("personal_workspace_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_workflow_runs_personal_workspace_id_personal_workspaces",
+            "fk_workflow_runs_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -397,7 +397,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("personal_workspace_id", sa.String(length=36), nullable=True))
         batch_op.add_column(sa.Column("approver_user_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_approval_decisions_personal_workspace_id_personal_workspaces",
+            "fk_approval_decisions_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -418,7 +418,7 @@ def upgrade() -> None:
         batch_op.alter_column("agent_identity_id", existing_type=sa.String(length=36), nullable=True)
         batch_op.add_column(sa.Column("personal_workspace_id", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
-            "fk_permission_grants_personal_workspace_id_personal_workspaces",
+            "fk_permission_grants_personal_ws_id",
             "personal_workspaces",
             ["personal_workspace_id"],
             ["id"],
@@ -440,7 +440,7 @@ def downgrade() -> None:
     with op.batch_alter_table("permission_grants") as batch_op:
         batch_op.drop_constraint("ck_permission_grants_owner_scope_xor", type_="check")
         batch_op.drop_index("ix_permission_grants_personal_workspace_id")
-        batch_op.drop_constraint("fk_permission_grants_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_permission_grants_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("personal_workspace_id")
         batch_op.alter_column("agent_identity_id", existing_type=sa.String(length=36), nullable=False)
         batch_op.alter_column("organization_id", existing_type=sa.String(length=36), nullable=False)
@@ -449,7 +449,7 @@ def downgrade() -> None:
         batch_op.drop_constraint("ck_approval_decisions_owner_scope_xor", type_="check")
         batch_op.drop_index("ix_approval_decisions_personal_workspace_id")
         batch_op.drop_constraint("fk_approval_decisions_approver_user_id_users", type_="foreignkey")
-        batch_op.drop_constraint("fk_approval_decisions_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_approval_decisions_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("approver_user_id")
         batch_op.drop_column("personal_workspace_id")
         batch_op.alter_column("approver_membership_id", existing_type=sa.String(length=36), nullable=False)
@@ -460,7 +460,7 @@ def downgrade() -> None:
     with op.batch_alter_table("workflow_runs") as batch_op:
         batch_op.drop_constraint("ck_workflow_runs_owner_scope_xor", type_="check")
         batch_op.drop_index("ix_workflow_runs_personal_workspace_id")
-        batch_op.drop_constraint("fk_workflow_runs_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_workflow_runs_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("personal_workspace_id")
         batch_op.alter_column("organization_id", existing_type=sa.String(length=36), nullable=False)
         batch_op.create_unique_constraint("uq_workflow_runs_org_idempotency", ["organization_id", "idempotency_key"])
@@ -470,7 +470,7 @@ def downgrade() -> None:
     with op.batch_alter_table("workflow_definitions") as batch_op:
         batch_op.drop_constraint("ck_workflow_definitions_owner_scope_xor", type_="check")
         batch_op.drop_index("ix_workflow_definitions_personal_workspace_id")
-        batch_op.drop_constraint("fk_workflow_definitions_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_workflow_definitions_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("personal_workspace_id")
         batch_op.alter_column("organization_id", existing_type=sa.String(length=36), nullable=False)
         batch_op.create_unique_constraint("uq_workflow_definitions_org_code", ["organization_id", "code"])
@@ -482,7 +482,7 @@ def downgrade() -> None:
         batch_op.drop_index("ix_request_messages_personal_workspace_id")
         batch_op.drop_constraint("fk_request_messages_author_project_member_id_project_members", type_="foreignkey")
         batch_op.drop_constraint("fk_request_messages_author_user_id_users", type_="foreignkey")
-        batch_op.drop_constraint("fk_request_messages_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_request_messages_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("author_project_member_id")
         batch_op.drop_column("author_user_id")
         batch_op.drop_column("personal_workspace_id")
@@ -494,7 +494,7 @@ def downgrade() -> None:
         batch_op.drop_index("ix_request_attachments_personal_workspace_id")
         batch_op.drop_constraint("fk_request_attachments_uploaded_by_project_member_id_pm", type_="foreignkey")
         batch_op.drop_constraint("fk_request_attachments_uploaded_by_user_id_users", type_="foreignkey")
-        batch_op.drop_constraint("fk_request_attachments_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_request_attachments_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("uploaded_by_project_member_id")
         batch_op.drop_column("uploaded_by_user_id")
         batch_op.drop_column("personal_workspace_id")
@@ -508,7 +508,7 @@ def downgrade() -> None:
         batch_op.drop_index("ix_request_participants_personal_workspace_id")
         batch_op.drop_constraint("fk_request_participants_project_member_id_project_members", type_="foreignkey")
         batch_op.drop_constraint("fk_request_participants_user_id_users", type_="foreignkey")
-        batch_op.drop_constraint("fk_request_participants_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_request_participants_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("project_member_id")
         batch_op.drop_column("user_id")
         batch_op.drop_column("personal_workspace_id")
@@ -528,7 +528,7 @@ def downgrade() -> None:
         batch_op.drop_constraint("fk_requests_requester_project_member_id_project_members", type_="foreignkey")
         batch_op.drop_constraint("fk_requests_requester_user_id_users", type_="foreignkey")
         batch_op.drop_constraint("fk_requests_project_id_projects", type_="foreignkey")
-        batch_op.drop_constraint("fk_requests_personal_workspace_id_personal_workspaces", type_="foreignkey")
+        batch_op.drop_constraint("fk_requests_personal_ws_id", type_="foreignkey")
         batch_op.drop_column("requester_project_member_id")
         batch_op.drop_column("requester_user_id")
         batch_op.drop_column("project_id")

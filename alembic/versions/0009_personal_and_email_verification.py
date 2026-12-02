@@ -106,7 +106,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], name="fk_personal_refresh_token_sessions_user_id_users", ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["workspace_id"], ["personal_workspaces.id"], name="fk_personal_refresh_token_sessions_workspace_id_personal_workspaces", ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["workspace_id"], ["personal_workspaces.id"], name="fk_personal_refresh_sessions_ws_id", ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id", name="pk_personal_refresh_token_sessions"),
         sa.UniqueConstraint("token_hash", name="uq_personal_refresh_token_sessions_token_hash"),
     )

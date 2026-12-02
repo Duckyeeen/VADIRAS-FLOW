@@ -67,7 +67,7 @@ class PersonalRefreshTokenSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     workspace_id: Mapped[str] = mapped_column(
         sa.String(36),
-        sa.ForeignKey("personal_workspaces.id", ondelete="CASCADE"),
+        sa.ForeignKey("personal_workspaces.id", name="fk_personal_refresh_sessions_ws_id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
