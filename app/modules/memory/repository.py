@@ -29,22 +29,26 @@ async def get_memory_item_by_id(
 async def list_promoted_candidates(
     session: AsyncSession,
     *,
-    organization_id: str,
+    organization_id: str | None = None,
+    personal_workspace_id: str | None = None,
     customer_only: bool,
     memory_class: str | None = None,
     department_id: str | None = None,
     request_type: str | None = None,
     limit: int = 200,
 ) -> list[MemoryItem]:
-    """Lọc các mục tri thức đủ điều kiện truy xuất ngay từ SQL trước khi chấm điểm tương đồng.
-
-    Tuyệt đối chỉ lấy bản ghi cùng `organization_id` và đã ở trạng thái `PROMOTED`;
-    nếu người tìm là khách hàng chỉ trả về bản ghi `CUSTOMER_VISIBLE`.
-    """
+    """Lọc các mục tri thức đủ điều kiện truy xuất ngay từ SQL trước khi chấm điểm tương đồng."""
     filters: list[sa.ColumnElement[bool]] = [
-        MemoryItem.organization_id == organization_id,
         MemoryItem.review_status == MemoryReviewStatus.PROMOTED.value,
     ]
+    if personal_workspace_id is not None:
+        filters.append(MemoryItem.personal_workspace_id == personal_workspace_id)
+        filters.append(MemoryItem.organization_id.is_(None))
+    elif organization_id is not None:
+        filters.append(MemoryItem.organization_id == organization_id)
+        filters.append(MemoryItem.personal_workspace_id.is_(None))
+    else:
+        return []
     if customer_only:
         filters.append(MemoryItem.access_classification == "CUSTOMER_VISIBLE")
     if memory_class:

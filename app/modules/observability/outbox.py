@@ -83,6 +83,7 @@ class OutboxDispatcher:
                 "event_type": row.event_type,
                 "occurred_at": row.occurred_at.isoformat(),
                 "organization_id": row.organization_id,
+                "personal_workspace_id": row.personal_workspace_id,
                 "aggregate_type": row.aggregate_type,
                 "aggregate_id": row.aggregate_id,
                 "aggregate_version": row.aggregate_version,

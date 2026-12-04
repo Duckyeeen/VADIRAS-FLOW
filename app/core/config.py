@@ -74,6 +74,26 @@ class Settings(BaseSettings):
     github_webhook_secret: str = "chi_dung_kiem_thu_cuc_bo_khong_dung_that"
     github_allowed_repos: str = "Duckyeeen/VADIRAS-FLOW"
 
+    # --- Cấu hình phạm vi dự án Business/Customer & chuyển đổi tương thích ---
+    customer_project_scope_enforced: bool = True
+    legacy_customer_ref_fallback_enabled: bool = False
+
+    # --- Cấu hình gửi email xác minh tài khoản & khôi phục mật khẩu ---
+    email_provider: str = "in_memory"
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_from: str = "no-reply@vadiras.local"
+    email_verification_url_base: str = "http://localhost:5173/verify-email"
+    password_reset_url_base: str = "http://localhost:5173/reset-password"
+    email_verification_expire_hours: int = Field(default=24, ge=1, le=168)
+    email_verification_resend_cooldown_seconds: int = Field(default=60, ge=0, le=3600)
+    password_reset_expire_minutes: int = Field(default=30, ge=5, le=1440)
+
+    # --- Cấu hình không gian Personal & chính sách lưu trữ ---
+    personal_deletion_retention_days: int = Field(default=30, ge=1, le=365)
+
     def get_github_allowed_repos_list(self) -> list[str]:
         """Tách chuỗi `github_allowed_repos` thành danh sách tên kho hợp lệ."""
         return [repo.strip() for repo in self.github_allowed_repos.split(",") if repo.strip()]

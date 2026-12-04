@@ -10,7 +10,7 @@ from typing import Any
 class WorkflowRunInput:
     """Thông tin đầu vào cố định khi khởi phát một lượt chạy quy trình trên Temporal."""
 
-    organization_id: str
+    organization_id: str | None
     workflow_run_id: str
     request_id: str
     workflow_version_id: str
@@ -18,29 +18,33 @@ class WorkflowRunInput:
     graph_json: dict[str, Any]
     trigger_input: dict[str, Any]
     started_by_user_id: str
-    started_by_membership_id: str
+    started_by_membership_id: str | None
     max_parallelism: int = 4
     approval_timeout_seconds: int = 86_400
     event_timeout_seconds: int = 86_400
+    scope_type: str = "ENTERPRISE"
+    personal_workspace_id: str | None = None
 
 
 @dataclass
 class RunStatusUpdateInput:
     """Dữ liệu cập nhật trạng thái tổng thể của một lượt chạy quy trình vào cơ sở dữ liệu."""
 
-    organization_id: str
+    organization_id: str | None
     workflow_run_id: str
     status: str
     started_at_iso: str | None = None
     finished_at_iso: str | None = None
     result_summary: dict[str, Any] | None = None
+    scope_type: str = "ENTERPRISE"
+    personal_workspace_id: str | None = None
 
 
 @dataclass
 class NodeStatusUpdateInput:
     """Dữ liệu lưu vết trạng thái từng bước của lượt chạy vào bảng `workflow_node_runs`."""
 
-    organization_id: str
+    organization_id: str | None
     workflow_run_id: str
     node_id: str
     node_type: str
@@ -53,13 +57,15 @@ class NodeStatusUpdateInput:
     error_message: str | None = None
     started_at_iso: str | None = None
     finished_at_iso: str | None = None
+    scope_type: str = "ENTERPRISE"
+    personal_workspace_id: str | None = None
 
 
 @dataclass
 class NodeExecutionInput:
     """Thông số truyền cho tác vụ Temporal khi thực thi một bước cụ thể trong sơ đồ."""
 
-    organization_id: str
+    organization_id: str | None
     workflow_run_id: str
     request_id: str
     workflow_version_id: str
@@ -74,8 +80,10 @@ class NodeExecutionInput:
     idempotency_key: str
     attempt: int
     started_by_user_id: str
-    started_by_membership_id: str
+    started_by_membership_id: str | None
     approved_approval_id: str | None = None
+    scope_type: str = "ENTERPRISE"
+    personal_workspace_id: str | None = None
 
 
 @dataclass

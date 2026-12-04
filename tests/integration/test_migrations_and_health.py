@@ -67,6 +67,18 @@ EXPECTED_ALL_TABLES = {
     "memory_items",
     "outbox_events",
     "sla_policies",
+    # 7 bảng từ bản nâng cấp 0009
+    "email_verification_tokens",
+    "password_reset_tokens",
+    "user_refresh_token_sessions",
+    "personal_workspaces",
+    "personal_refresh_token_sessions",
+    "personal_data_exports",
+    "personal_activity_events",
+    # 3 bảng từ bản nâng cấp 0010
+    "projects",
+    "project_members",
+    "project_invitations",
 }
 
 

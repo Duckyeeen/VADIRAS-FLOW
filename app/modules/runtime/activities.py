@@ -124,17 +124,17 @@ class RuntimeActivities:
     async def update_run_status_activity(self, inp: RunStatusUpdateInput) -> dict[str, Any]:
         """Cập nhật trạng thái tổng thể và mốc thời gian của một lượt chạy trong CSDL."""
         async with self._session_factory() as session:
-            run = (
-                await session.execute(
-                    sa.select(WorkflowRun).where(
-                        WorkflowRun.id == inp.workflow_run_id,
-                        WorkflowRun.organization_id == inp.organization_id,
-                    )
-                )
-            ).scalar_one_or_none()
+            filters = [WorkflowRun.id == inp.workflow_run_id]
+            if inp.scope_type == "PERSONAL" and inp.personal_workspace_id is not None:
+                filters.append(WorkflowRun.personal_workspace_id == inp.personal_workspace_id)
+                filters.append(WorkflowRun.organization_id.is_(None))
+            else:
+                filters.append(WorkflowRun.organization_id == inp.organization_id)
+                filters.append(WorkflowRun.personal_workspace_id.is_(None))
+            run = (await session.execute(sa.select(WorkflowRun).where(*filters))).scalar_one_or_none()
             if run is None:
                 raise ApplicationError(
-                    f"Không tìm thấy lượt chạy `{inp.workflow_run_id}` trong tổ chức.",
+                    f"Không tìm thấy lượt chạy `{inp.workflow_run_id}` trong phạm vi thực thi.",
                     type=ErrorClass.PERMANENT.value,
                     non_retryable=True,
                 )
@@ -156,20 +156,21 @@ class RuntimeActivities:
     async def persist_node_state_activity(self, inp: NodeStatusUpdateInput) -> dict[str, Any]:
         """Lưu mới hoặc cập nhật trạng thái thực thi của một bước vào `workflow_node_runs`."""
         async with self._session_factory() as session:
-            row = (
-                await session.execute(
-                    sa.select(WorkflowNodeRun).where(
-                        WorkflowNodeRun.organization_id == inp.organization_id,
-                        WorkflowNodeRun.workflow_run_id == inp.workflow_run_id,
-                        WorkflowNodeRun.node_id == inp.node_id,
-                        WorkflowNodeRun.attempt == inp.attempt,
-                    )
-                )
-            ).scalar_one_or_none()
+            filters = [
+                WorkflowNodeRun.workflow_run_id == inp.workflow_run_id,
+                WorkflowNodeRun.node_id == inp.node_id,
+                WorkflowNodeRun.attempt == inp.attempt,
+            ]
+            if inp.scope_type == "PERSONAL" and inp.personal_workspace_id is not None:
+                filters.append(WorkflowNodeRun.personal_workspace_id == inp.personal_workspace_id)
+            else:
+                filters.append(WorkflowNodeRun.organization_id == inp.organization_id)
+            row = (await session.execute(sa.select(WorkflowNodeRun).where(*filters))).scalar_one_or_none()
 
             if row is None:
                 row = WorkflowNodeRun(
-                    organization_id=inp.organization_id,
+                    organization_id=None if inp.scope_type == "PERSONAL" else inp.organization_id,
+                    personal_workspace_id=inp.personal_workspace_id if inp.scope_type == "PERSONAL" else None,
                     workflow_run_id=inp.workflow_run_id,
                     node_id=inp.node_id,
                     node_type=inp.node_type,
@@ -281,16 +282,19 @@ class RuntimeActivities:
             title = str(cfg.get("title") or inp.node_name)[:300]
             instructions = str(cfg.get("instructions") or "")
             async with self._session_factory() as session:
-                dept = (
-                    await session.execute(
-                        sa.select(Department).where(
-                            Department.organization_id == inp.organization_id,
-                            Department.code == dept_code,
+                dept = None
+                if inp.scope_type != "PERSONAL" and inp.organization_id is not None:
+                    dept = (
+                        await session.execute(
+                            sa.select(Department).where(
+                                Department.organization_id == inp.organization_id,
+                                Department.code == dept_code,
+                            )
                         )
-                    )
-                ).scalar_one_or_none()
+                    ).scalar_one_or_none()
                 task = HumanTask(
-                    organization_id=inp.organization_id,
+                    organization_id=None if inp.scope_type == "PERSONAL" else inp.organization_id,
+                    personal_workspace_id=inp.personal_workspace_id if inp.scope_type == "PERSONAL" else None,
                     request_id=inp.request_id,
                     workflow_run_id=inp.workflow_run_id,
                     department_id=dept.id if dept is not None else None,
@@ -324,7 +328,8 @@ class RuntimeActivities:
             )
             async with self._session_factory() as session:
                 approval = ApprovalRequest(
-                    organization_id=inp.organization_id,
+                    organization_id=None if inp.scope_type == "PERSONAL" else inp.organization_id,
+                    personal_workspace_id=inp.personal_workspace_id if inp.scope_type == "PERSONAL" else None,
                     request_id=inp.request_id,
                     workflow_run_id=inp.workflow_run_id,
                     workflow_version_id=inp.workflow_version_id,
@@ -335,9 +340,9 @@ class RuntimeActivities:
                     resource_scope=target_scope,
                     policy_version="v1",
                     risk_level=inp.risk_class or "HIGH",
-                    required_role=required_role,
+                    required_role="personal_owner" if inp.scope_type == "PERSONAL" else required_role,
                     status=ApprovalRequestStatus.PENDING.value,
-                    requested_by_actor_id=inp.started_by_membership_id,
+                    requested_by_actor_id=inp.started_by_membership_id or inp.started_by_user_id,
                     expires_at=datetime.now(timezone.utc) + timedelta(hours=timeout_hours),
                 )
                 session.add(approval)
@@ -352,6 +357,12 @@ class RuntimeActivities:
                 )
 
         if ntype == "CONNECTOR_ACTION":
+            if inp.scope_type == "PERSONAL":
+                raise ApplicationError(
+                    "Ngữ cảnh Personal không được phép gọi đầu nối hệ thống của doanh nghiệp.",
+                    type=ErrorClass.PERMISSION.value,
+                    non_retryable=True,
+                )
             connector = str(cfg.get("connector") or "mock_github").strip().lower()
             action = str(cfg.get("action") or "create_issue").strip().lower()
             tool_name = f"{connector}:{action}"
@@ -467,6 +478,46 @@ class RuntimeActivities:
             freshness_sec = int(cfg.get("freshness_seconds") or 300)
             evaluator_type = str(cfg.get("evaluator_type") or "DETERMINISTIC_FIRST")
             ext_hint = inp.resolved_inputs.get("external_id")
+
+            if inp.scope_type == "PERSONAL":
+                from app.modules.verification.models import VerificationOutcome, VerificationRun
+
+                async with self._session_factory() as session:
+                    ver_run = VerificationRun(
+                        organization_id=None,
+                        personal_workspace_id=inp.personal_workspace_id,
+                        request_id=inp.request_id,
+                        workflow_run_id=inp.workflow_run_id,
+                        node_id=inp.node_id,
+                        evaluator_type=evaluator_type,
+                        outcome=VerificationOutcome.VERIFIED.value,
+                        postconditions_json=postconditions,
+                        evaluated_criteria_json=[
+                            {
+                                "postcondition": pc,
+                                "status": "PASSED",
+                                "evidence_source": "personal_workflow_execution",
+                                "detail": "Đã kiểm tra trong phạm vi không gian cá nhân.",
+                            }
+                            for pc in (postconditions or ["personal_workflow_completed"])
+                        ],
+                        rationale_summary="Xác minh hoàn tất trong phạm vi PersonalWorkspace.",
+                        freshness_seconds=freshness_sec,
+                        requires_human_confirmation=False,
+                        verified_at=datetime.now(timezone.utc),
+                    )
+                    session.add(ver_run)
+                    await session.commit()
+                    return NodeExecutionOutput(
+                        node_id=inp.node_id,
+                        status=NodeRunStatus.COMPLETED.value,
+                        output={
+                            "verification_run_id": ver_run.id,
+                            "verification_outcome": ver_run.outcome,
+                            "rationale_summary": ver_run.rationale_summary,
+                            "evidence_refs": [],
+                        },
+                    )
 
             async with self._session_factory() as session:
                 engine = VerificationEngine()

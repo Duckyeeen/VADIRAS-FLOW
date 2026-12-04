@@ -30,7 +30,8 @@ class RankedMemoryHit:
 async def search_memory_items(
     session: AsyncSession,
     *,
-    organization_id: str,
+    organization_id: str | None = None,
+    personal_workspace_id: str | None = None,
     query: str,
     customer_only: bool,
     memory_class: str | None = None,
@@ -39,10 +40,11 @@ async def search_memory_items(
     top_k: int = 5,
     embedder: DeterministicEmbeddingProvider | None = None,
 ) -> list[RankedMemoryHit]:
-    """Tìm kiếm tri thức theo đúng trình tự: lọc tổ chức & quyền -> lọc hiệu lực -> chấm điểm tương đồng."""
+    """Tìm kiếm tri thức theo đúng trình tự: lọc tổ chức/workspace & quyền -> lọc hiệu lực -> chấm điểm tương đồng."""
     candidates = await list_promoted_candidates(
         session,
         organization_id=organization_id,
+        personal_workspace_id=personal_workspace_id,
         customer_only=customer_only,
         memory_class=memory_class,
         department_id=department_id,

@@ -10,15 +10,18 @@ from sqlalchemy.orm import selectinload
 
 from .models import (
     Department,
+    EmailVerificationToken,
     Membership,
     MembershipRole,
     MembershipStatus,
     Organization,
+    PasswordResetToken,
     Permission,
     RefreshTokenSession,
     Role,
     RolePermission,
     User,
+    UserRefreshTokenSession,
 )
 
 
@@ -256,3 +259,227 @@ async def list_memberships_by_org(
         roles_map[mid].append(role_code)
 
     return [(m, roles_map.get(m.id, [])) for m in memberships], total
+
+
+async def get_user_by_id(session: AsyncSession, user_id: str) -> User | None:
+    """Tìm tài khoản người dùng theo `user_id`."""
+    stmt = sa.select(User).where(User.id == user_id)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def get_latest_verification_token_for_user(
+    session: AsyncSession,
+    *,
+    user_id: str,
+) -> EmailVerificationToken | None:
+    """Lấy bản ghi token xác minh email gần nhất của người dùng để kiểm tra giới hạn gửi lại."""
+    stmt = (
+        sa.select(EmailVerificationToken)
+        .where(EmailVerificationToken.user_id == user_id)
+        .order_by(EmailVerificationToken.sent_at.desc(), EmailVerificationToken.created_at.desc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def invalidate_unused_verification_tokens(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    now: datetime,
+) -> None:
+    """Vô hiệu hóa các token xác minh email chưa dùng trước đó khi phát hành token mới hoặc đổi email."""
+    stmt = (
+        sa.update(EmailVerificationToken)
+        .where(
+            EmailVerificationToken.user_id == user_id,
+            EmailVerificationToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    await session.execute(stmt)
+
+
+async def create_email_verification_token(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    email: str,
+    token_hash: str,
+    expires_at: datetime,
+    sent_at: datetime,
+) -> EmailVerificationToken:
+    """Lưu token xác minh email (đã băm SHA-256) vào cơ sở dữ liệu."""
+    record = EmailVerificationToken(
+        user_id=user_id,
+        email=email.strip().lower(),
+        token_hash=token_hash,
+        expires_at=expires_at,
+        sent_at=sent_at,
+    )
+    session.add(record)
+    await session.flush()
+    return record
+
+
+async def get_verification_token_by_hash(
+    session: AsyncSession,
+    token_hash: str,
+) -> EmailVerificationToken | None:
+    """Tìm token xác minh email theo mã băm SHA-256."""
+    stmt = sa.select(EmailVerificationToken).where(EmailVerificationToken.token_hash == token_hash)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def create_password_reset_token(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    token_hash: str,
+    expires_at: datetime,
+) -> PasswordResetToken:
+    """Lưu token đặt lại mật khẩu (đã băm SHA-256) vào cơ sở dữ liệu."""
+    record = PasswordResetToken(
+        user_id=user_id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+    )
+    session.add(record)
+    await session.flush()
+    return record
+
+
+async def get_password_reset_token_by_hash(
+    session: AsyncSession,
+    token_hash: str,
+) -> PasswordResetToken | None:
+    """Tìm token đặt lại mật khẩu theo mã băm SHA-256."""
+    stmt = sa.select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def invalidate_unused_password_reset_tokens(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    now: datetime,
+) -> None:
+    """Đánh dấu hết hiệu lực các token đặt lại mật khẩu chưa dùng của người dùng."""
+    stmt = (
+        sa.update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    await session.execute(stmt)
+
+
+async def create_user_refresh_session(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    jti: str,
+    token_hash: str,
+    expires_at: datetime,
+) -> UserRefreshTokenSession:
+    """Lưu phiên thẻ làm mới cấp tài khoản `User`."""
+    record = UserRefreshTokenSession(
+        user_id=user_id,
+        jti=jti,
+        token_hash=token_hash,
+        expires_at=expires_at,
+    )
+    session.add(record)
+    await session.flush()
+    return record
+
+
+async def get_user_refresh_session_by_jti(
+    session: AsyncSession,
+    *,
+    jti: str,
+) -> UserRefreshTokenSession | None:
+    """Tìm phiên thẻ làm mới cấp tài khoản theo `jti`."""
+    stmt = sa.select(UserRefreshTokenSession).where(UserRefreshTokenSession.jti == jti)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def revoke_all_user_refresh_sessions(
+    session: AsyncSession,
+    *,
+    user_id: str,
+) -> None:
+    """Thu hồi toàn bộ phiên làm mới cấp tài khoản của một người dùng."""
+    now = datetime.now(timezone.utc)
+    stmt = (
+        sa.update(UserRefreshTokenSession)
+        .where(UserRefreshTokenSession.user_id == user_id, UserRefreshTokenSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    await session.execute(stmt)
+
+
+async def revoke_all_sessions_across_contexts(
+    session: AsyncSession,
+    *,
+    user_id: str,
+) -> None:
+    """Thu hồi toàn bộ refresh token trên mọi ngữ cảnh (Enterprise, User, Personal) khi đổi/đặt lại mật khẩu."""
+    from app.modules.personal.models import PersonalRefreshTokenSession
+
+    now = datetime.now(timezone.utc)
+    await revoke_all_user_refresh_sessions(session, user_id=user_id)
+
+    mem_ids_stmt = sa.select(Membership.id).where(Membership.user_id == user_id)
+    await session.execute(
+        sa.update(RefreshTokenSession)
+        .where(
+            RefreshTokenSession.membership_id.in_(mem_ids_stmt),
+            RefreshTokenSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+    await session.execute(
+        sa.update(PersonalRefreshTokenSession)
+        .where(
+            PersonalRefreshTokenSession.user_id == user_id,
+            PersonalRefreshTokenSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
+
+async def get_user_active_personal_workspace(session: AsyncSession, user_id: str):
+    """Lấy không gian Personal đang hoạt động của người dùng (nếu có)."""
+    from app.modules.personal.models import PersonalWorkspace
+
+    stmt = sa.select(PersonalWorkspace).where(
+        PersonalWorkspace.user_id == user_id,
+        PersonalWorkspace.is_active.is_(True),
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def list_user_active_project_contexts(session: AsyncSession, user_id: str):
+    """Liệt kê các dự án khách hàng đang ACTIVE mà người dùng là ProjectMember ACTIVE."""
+    from app.modules.projects.models import (
+        Project,
+        ProjectKind,
+        ProjectMember,
+        ProjectMemberStatus,
+        ProjectStatus,
+    )
+
+    stmt = (
+        sa.select(ProjectMember, Project, Organization)
+        .join(Project, Project.id == ProjectMember.project_id)
+        .join(Organization, Organization.id == Project.organization_id)
+        .where(
+            ProjectMember.user_id == user_id,
+            ProjectMember.status == ProjectMemberStatus.ACTIVE.value,
+            Project.status == ProjectStatus.ACTIVE.value,
+            Project.project_kind == ProjectKind.CUSTOMER_PROJECT.value,
+            Organization.is_active.is_(True),
+        )
+        .order_by(Project.created_at.desc())
+    )
+    return list((await session.execute(stmt)).all())

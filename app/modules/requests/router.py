@@ -5,8 +5,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.db.session import get_db_session
-from app.modules.identity.dependencies import get_current_actor
+from app.modules.identity.dependencies import get_app_settings, get_current_actor
 from app.modules.identity.service import AuthenticatedActor
 
 from . import service
@@ -41,6 +42,7 @@ async def create_request(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     actor: AuthenticatedActor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
 ) -> RequestInternalOut | RequestCustomerOut:
     """Tiếp nhận yêu cầu mới (hỗ trợ `Idempotency-Key` để chống bấm đúp tạo trùng)."""
     result, created = await service.create_request(
@@ -48,6 +50,7 @@ async def create_request(
         actor=actor,
         payload=payload,
         idempotency_key=idempotency_key,
+        settings=settings,
     )
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return result
@@ -63,6 +66,7 @@ async def list_requests(
     priority: str | None = Query(default=None, description="Lọc theo mức ưu tiên."),
     actor: AuthenticatedActor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
 ) -> RequestListResponse:
     """Trả danh sách yêu cầu đã lọc theo tổ chức và quyền xem (khách hàng chỉ thấy yêu cầu của mình)."""
     return await service.list_requests_for_actor(
@@ -74,6 +78,7 @@ async def list_requests(
         status=status_filter,
         department_id=department_id,
         priority=priority,
+        settings=settings,
     )
 
 
@@ -86,12 +91,14 @@ async def get_request_detail(
     request_id: str,
     actor: AuthenticatedActor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
 ) -> RequestInternalOut | RequestCustomerOut:
     """Xem chi tiết một yêu cầu (tự động ẩn trường nội bộ và tin nhắn nội bộ nếu là khách hàng)."""
     return await service.get_request_detail_for_actor(
         session,
         actor=actor,
         request_id=request_id,
+        settings=settings,
     )
 
 
@@ -126,6 +133,7 @@ async def add_message(
     payload: CreateMessageIn,
     actor: AuthenticatedActor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
 ) -> RequestMessageOut:
     """Thêm tin nhắn trao đổi; khách hàng chỉ được gửi tin nhắn hiển thị công khai với khách hàng."""
     return await service.add_message_to_request(
@@ -133,6 +141,7 @@ async def add_message(
         actor=actor,
         request_id=request_id,
         payload=payload,
+        settings=settings,
     )
 
 
@@ -146,6 +155,7 @@ async def submit_clarification(
     payload: ClarificationIn,
     actor: AuthenticatedActor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
 ) -> RequestInternalOut | RequestCustomerOut:
     """Gửi câu trả lời làm rõ thông tin và mở lại trạng thái xử lý nếu đang chờ bổ sung."""
     return await service.submit_clarification_answer(
@@ -153,6 +163,7 @@ async def submit_clarification(
         actor=actor,
         request_id=request_id,
         payload=payload,
+        settings=settings,
     )
 
 

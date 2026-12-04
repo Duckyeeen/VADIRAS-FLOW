@@ -32,6 +32,7 @@ class CreateRequestIn(ContractModel):
     impact: ImpactLevel = ImpactLevel.MEDIUM
     urgency: ImpactLevel = ImpactLevel.MEDIUM
     department_code: str | None = Field(default=None, min_length=2, max_length=64)
+    project_id: str | None = Field(default=None, min_length=36, max_length=36)
     due_at: datetime | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -91,7 +92,8 @@ class RequestMessageOut(ContractModel):
 
     id: str
     request_id: str
-    author_membership_id: str
+    author_membership_id: str | None
+    author_user_id: str | None = None
     body: str
     visibility: str
     message_kind: str
@@ -125,6 +127,7 @@ class RequestCustomerOut(ContractModel):
 
     id: str
     organization_id: str
+    project_id: str | None = None
     request_number: str
     title: str
     description: str
@@ -143,6 +146,7 @@ class RequestInternalOut(ContractModel):
 
     id: str
     organization_id: str
+    project_id: str | None = None
     request_number: str
     title: str
     description: str
@@ -156,7 +160,9 @@ class RequestInternalOut(ContractModel):
     priority: str
     impact: str
     urgency: str
-    requester_membership_id: str
+    requester_membership_id: str | None
+    requester_user_id: str | None = None
+    requester_project_member_id: str | None = None
     requester_kind: str
     customer_account_ref: str | None
     department_id: str | None

@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class PromptVersion(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
@@ -27,10 +27,17 @@ class PromptVersion(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(sa.Boolean, default=True, nullable=False)
 
 
-class AgentTask(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class AgentTask(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu đầu việc phân tích được Điều phối viên trưởng giao cho từng vai trò trợ lý AI."""
 
     __tablename__ = "agent_tasks"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_agent_tasks_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -53,10 +60,17 @@ class AgentTask(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 
 
-class AgentRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class AgentRun(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu kết quả đầu ra có cấu trúc của một lượt chạy trợ lý AI (không lưu suy nghĩ ẩn)."""
 
     __tablename__ = "agent_runs"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_agent_runs_owner_scope_xor",
+        ),
+    )
 
     agent_task_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -82,10 +96,17 @@ class AgentRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     latency_ms: Mapped[float] = mapped_column(sa.Float, default=0.0, nullable=False)
 
 
-class LLMCallRecord(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class LLMCallRecord(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Theo dõi từng lượt gọi mô hình AI kèm độ trễ, số token, số lần sửa và nguồn chi phí."""
 
     __tablename__ = "llm_call_records"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_llm_call_records_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str | None] = mapped_column(
         sa.String(36),

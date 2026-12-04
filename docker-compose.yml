@@ -1,4 +1,4 @@
-# Hạ tầng chạy thử cục bộ gọn nhẹ gồm đúng 6 dịch vụ cho VADIRAS FLOW
+# Hạ tầng chạy thử cục bộ gọn nhẹ gồm đúng 7 dịch vụ cho VADIRAS FLOW
 name: vadiras-flow
 
 services:
@@ -19,6 +19,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: vadiras-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
   temporal:
     image: temporalio/auto-setup:1.25.2
@@ -59,6 +67,8 @@ services:
         condition: service_healthy
       temporal:
         condition: service_started
+      mailpit:
+        condition: service_started
     environment:
       APP_ENV: ${APP_ENV:-development}
       DEMO_MODE: ${DEMO_MODE:-true}
@@ -74,6 +84,20 @@ services:
       GITHUB_CONNECTOR_MODE: ${GITHUB_CONNECTOR_MODE:-mock}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-chi_dung_kiem_thu_cuc_bo_khong_dung_that}
       GITHUB_ALLOWED_REPOS: ${GITHUB_ALLOWED_REPOS:-Duckyeeen/VADIRAS-FLOW}
+      CUSTOMER_PROJECT_SCOPE_ENFORCED: ${CUSTOMER_PROJECT_SCOPE_ENFORCED:-true}
+      LEGACY_CUSTOMER_REF_FALLBACK_ENABLED: ${LEGACY_CUSTOMER_REF_FALLBACK_ENABLED:-false}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-no-reply@vadiras.local}
+      EMAIL_VERIFICATION_URL_BASE: ${EMAIL_VERIFICATION_URL_BASE:-http://localhost:5173/verify-email}
+      PASSWORD_RESET_URL_BASE: ${PASSWORD_RESET_URL_BASE:-http://localhost:5173/reset-password}
+      EMAIL_VERIFICATION_EXPIRE_HOURS: ${EMAIL_VERIFICATION_EXPIRE_HOURS:-24}
+      EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS: ${EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS:-60}
+      PASSWORD_RESET_EXPIRE_MINUTES: ${PASSWORD_RESET_EXPIRE_MINUTES:-30}
+      PERSONAL_DELETION_RETENTION_DAYS: ${PERSONAL_DELETION_RETENTION_DAYS:-30}
     ports:
       - "8000:8000"
     healthcheck:
@@ -81,6 +105,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 30s
 
   temporal-worker:
     build:
@@ -106,6 +131,8 @@ services:
       LLM_MODEL: ${LLM_MODEL:-mock-default}
       GITHUB_CONNECTOR_MODE: ${GITHUB_CONNECTOR_MODE:-mock}
       GITHUB_ALLOWED_REPOS: ${GITHUB_ALLOWED_REPOS:-Duckyeeen/VADIRAS-FLOW}
+      CUSTOMER_PROJECT_SCOPE_ENFORCED: ${CUSTOMER_PROJECT_SCOPE_ENFORCED:-true}
+      LEGACY_CUSTOMER_REF_FALLBACK_ENABLED: ${LEGACY_CUSTOMER_REF_FALLBACK_ENABLED:-false}
     command: ["python", "-m", "app.modules.runtime.worker"]
 
   outbox-worker:

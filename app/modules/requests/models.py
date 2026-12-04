@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, JSONType
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class RequestType(str, Enum):
@@ -101,15 +101,56 @@ class HumanTaskStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-class Request(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class Request(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Yêu cầu công việc chính (tách biệt dữ liệu gốc với dữ liệu đã làm sạch và phân tích AI)."""
 
     __tablename__ = "requests"
     __table_args__ = (
-        sa.UniqueConstraint("organization_id", "request_number", name="uq_requests_org_number"),
-        sa.UniqueConstraint("organization_id", "idempotency_key", name="uq_requests_org_idempotency"),
+        sa.Index(
+            "uq_requests_org_number",
+            "organization_id",
+            "request_number",
+            unique=True,
+            sqlite_where=sa.text("organization_id IS NOT NULL"),
+            postgresql_where=sa.text("organization_id IS NOT NULL"),
+        ),
+        sa.Index(
+            "uq_requests_org_idempotency",
+            "organization_id",
+            "idempotency_key",
+            unique=True,
+            sqlite_where=sa.text("organization_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+            postgresql_where=sa.text("organization_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+        ),
+        sa.Index(
+            "uq_requests_personal_number",
+            "personal_workspace_id",
+            "request_number",
+            unique=True,
+            sqlite_where=sa.text("personal_workspace_id IS NOT NULL"),
+            postgresql_where=sa.text("personal_workspace_id IS NOT NULL"),
+        ),
+        sa.Index(
+            "uq_requests_personal_idempotency",
+            "personal_workspace_id",
+            "idempotency_key",
+            unique=True,
+            sqlite_where=sa.text("personal_workspace_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+            postgresql_where=sa.text("personal_workspace_id IS NOT NULL AND idempotency_key IS NOT NULL"),
+        ),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND project_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND project_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_requests_owner_scope_xor",
+        ),
     )
 
+    project_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("projects.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     request_number: Mapped[str] = mapped_column(sa.String(32), nullable=False)
     title: Mapped[str] = mapped_column(sa.String(300), nullable=False)
     description: Mapped[str] = mapped_column(sa.Text, nullable=False)
@@ -146,10 +187,22 @@ class Request(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
         nullable=False,
     )
 
-    requester_membership_id: Mapped[str] = mapped_column(
+    requester_membership_id: Mapped[str | None] = mapped_column(
         sa.String(36),
         sa.ForeignKey("memberships.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+        index=True,
+    )
+    requester_user_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    requester_project_member_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("project_members.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
     requester_kind: Mapped[str] = mapped_column(sa.String(32), nullable=False)
@@ -191,7 +244,7 @@ class Request(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     )
 
 
-class RequestParticipant(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class RequestParticipant(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu danh sách thành viên liên quan tới một yêu cầu (người gửi, người theo dõi, người xử lý)."""
 
     __tablename__ = "request_participants"
@@ -202,6 +255,11 @@ class RequestParticipant(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Ba
             "participant_role",
             name="uq_request_participants_member_role",
         ),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_request_participants_owner_scope_xor",
+        ),
     )
 
     request_id: Mapped[str] = mapped_column(
@@ -210,19 +268,38 @@ class RequestParticipant(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Ba
         nullable=False,
         index=True,
     )
-    membership_id: Mapped[str] = mapped_column(
+    membership_id: Mapped[str | None] = mapped_column(
         sa.String(36),
         sa.ForeignKey("memberships.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+        index=True,
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    project_member_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("project_members.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
     participant_role: Mapped[str] = mapped_column(sa.String(32), nullable=False)
 
 
-class RequestAttachment(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class RequestAttachment(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Thông tin tệp đính kèm gắn trên yêu cầu kèm mức hiển thị nội bộ hoặc khách hàng."""
 
     __tablename__ = "request_attachments"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_request_attachments_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -230,10 +307,20 @@ class RequestAttachment(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Bas
         nullable=False,
         index=True,
     )
-    uploaded_by_membership_id: Mapped[str] = mapped_column(
+    uploaded_by_membership_id: Mapped[str | None] = mapped_column(
         sa.String(36),
         sa.ForeignKey("memberships.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    uploaded_by_user_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    uploaded_by_project_member_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("project_members.id", ondelete="SET NULL"),
+        nullable=True,
     )
     filename: Mapped[str] = mapped_column(sa.String(255), nullable=False)
     content_type: Mapped[str | None] = mapped_column(sa.String(120), nullable=True)
@@ -246,10 +333,17 @@ class RequestAttachment(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Bas
     )
 
 
-class RequestMessage(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class RequestMessage(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Tin nhắn trao đổi và làm rõ thông tin (tách riêng nội bộ và phần khách hàng được xem)."""
 
     __tablename__ = "request_messages"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_request_messages_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -257,10 +351,22 @@ class RequestMessage(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
         nullable=False,
         index=True,
     )
-    author_membership_id: Mapped[str] = mapped_column(
+    author_membership_id: Mapped[str | None] = mapped_column(
         sa.String(36),
         sa.ForeignKey("memberships.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    author_user_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    author_project_member_id: Mapped[str | None] = mapped_column(
+        sa.String(36),
+        sa.ForeignKey("project_members.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     body: Mapped[str] = mapped_column(sa.Text, nullable=False)
     visibility: Mapped[str] = mapped_column(
@@ -278,12 +384,17 @@ class RequestMessage(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
     request: Mapped[Request] = relationship("Request", back_populates="messages")
 
 
-class RequestAnalysis(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class RequestAnalysis(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu kết quả phân tích AI theo từng phiên bản (không lưu suy nghĩ ẩn của mô hình)."""
 
     __tablename__ = "request_analyses"
     __table_args__ = (
         sa.UniqueConstraint("request_id", "version_number", name="uq_request_analyses_req_ver"),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_request_analyses_owner_scope_xor",
+        ),
     )
 
     request_id: Mapped[str] = mapped_column(
@@ -305,10 +416,17 @@ class RequestAnalysis(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base)
     confidence_score: Mapped[float] = mapped_column(sa.Float, default=0.0, nullable=False)
 
 
-class HumanTask(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
-    """Đầu việc giao cho nhân viên hoặc phòng ban xử lý kèm bằng chứng hoàn thành."""
+class HumanTask(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
+    """Đầu việc giao cho nhân viên, phòng ban hoặc chủ không gian cá nhân xử lý kèm bằng chứng hoàn thành."""
 
     __tablename__ = "human_tasks"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_human_tasks_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str] = mapped_column(
         sa.String(36),

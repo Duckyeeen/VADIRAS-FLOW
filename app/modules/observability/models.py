@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class OutboxStatus(str, Enum):
@@ -20,12 +20,17 @@ class OutboxStatus(str, Enum):
     FAILED = "FAILED"
 
 
-class OutboxEvent(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class OutboxEvent(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu sự kiện hệ thống trong cùng giao dịch CSDL để đẩy ra SSE an toàn, không thất lạc."""
 
     __tablename__ = "outbox_events"
     __table_args__ = (
         sa.UniqueConstraint("event_id", name="uq_outbox_events_event_id"),
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_outbox_events_owner_scope_xor",
+        ),
     )
 
     event_id: Mapped[str] = mapped_column(sa.String(64), nullable=False)

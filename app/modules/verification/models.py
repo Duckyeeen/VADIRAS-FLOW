@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, JSONType
-from app.db.mixins import OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import DualScopeMixin, OrgScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class VerificationOutcome(str, Enum):
@@ -30,10 +30,17 @@ class AuditActorType(str, Enum):
     CONNECTOR = "CONNECTOR"
 
 
-class VerificationRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class VerificationRun(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Lưu kết quả một lần đánh giá xác minh dựa trên tập bằng chứng đối chiếu ngược."""
 
     __tablename__ = "verification_runs"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_verification_runs_owner_scope_xor",
+        ),
+    )
 
     request_id: Mapped[str] = mapped_column(
         sa.String(36),
@@ -65,10 +72,17 @@ class VerificationRun(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base)
     )
 
 
-class ExecutionEvidence(UUIDPrimaryKeyMixin, OrgScopedMixin, TimestampMixin, Base):
+class ExecutionEvidence(UUIDPrimaryKeyMixin, DualScopeMixin, TimestampMixin, Base):
     """Bằng chứng đối chiếu ngược thu thập từ hệ thống đích, lệnh duyệt hoặc đầu việc nhân sự."""
 
     __tablename__ = "execution_evidence"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(organization_id IS NOT NULL AND personal_workspace_id IS NULL) "
+            "OR (organization_id IS NULL AND personal_workspace_id IS NOT NULL)",
+            name="ck_execution_evidence_owner_scope_xor",
+        ),
+    )
 
     verification_run_id: Mapped[str] = mapped_column(
         sa.String(36),

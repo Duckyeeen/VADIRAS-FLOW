@@ -4,9 +4,9 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PostgreSQL 16 + pgvector](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
 [![Temporal](https://img.shields.io/badge/Temporal-1.25-111111?logo=temporal&logoColor=white)](https://temporal.io/)
-[![Docker Compose](https://img.shields.io/badge/Docker_Compose-6_Services-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
-[![API Endpoints](https://img.shields.io/badge/API-64_Endpoints-success)](#tổng-quan-64-tuyến-api)
-[![Tests](https://img.shields.io/badge/Pytest-74_Passed-brightgreen)](#kiểm-thử-tự-động)
+[![Docker Compose](https://img.shields.io/badge/Docker_Compose-7_Services-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+[![API Endpoints](https://img.shields.io/badge/API-64%2B_Endpoints-success)](#tổng-quan-64-tuyến-api)
+[![Tests](https://img.shields.io/badge/Pytest-89_Passed-brightgreen)](#kiểm-thử-tự-động)
 
 **VADIRAS FLOW** là nền tảng Backend điều phối các quy trình tiếp nhận và xử lý yêu cầu doanh nghiệp với sự hỗ trợ của nhóm trợ lý AI, được thiết kế theo nguyên tắc kiến trúc cốt lõi:
 
@@ -58,6 +58,8 @@ flowchart LR
 | **`verification`** | Bộ máy xác minh bằng chứng & kiểm toán | Đọc ngược tài nguyên đích chấm 4 trạng thái (`VERIFIED`, `PARTIALLY_VERIFIED`, `FAILED`, `UNVERIFIED`), `audit_logs` chỉ thêm mới |
 | **`memory`** | Bộ nhớ ngữ nghĩa đa tầng trên `pgvector` | Vector embedding, cổng kiểm duyệt thăng hạng tri thức, lọc kết quả theo quyền truy cập |
 | **`observability`** | Hàng đợi giao dịch `outbox_events`, SSE, SLA & thống kê | `outbox-worker` phát luồng SSE theo `run_id`, tính SLA 4 mức, đủ 7 API `/api/v1/metrics/*` |
+| **`projects`** | Dự án Business, lời mời, thành viên & Customer Workspace | Cô lập `ProjectScope`, `ProjectInvitation` theo email xác minh, backfill dữ liệu cũ |
+| **`personal`** | Không gian cá nhân độc lập (9 nhóm API) | Auth riêng `scope="personal"`, chặn node tổ chức, AI/SSE/Memory, Export JSON & xóa lưu trữ 30 ngày |
 
 ---
 
@@ -99,27 +101,28 @@ VADIRAS-FLOW/
 
 ## 🚀 Khởi chạy Nhanh
 
-### Cách 1: Docker Compose / Docker Desktop (Khuyến nghị — đủ 6 dịch vụ)
+### Cách 1: Docker Compose / Docker Desktop (Khuyến nghị — đủ 7 dịch vụ)
 
-Cấu hình mặc định trong [docker-compose.yml](docker-compose.yml) đã sẵn sàng chạy chế độ phát triển (`DEMO_MODE=true`, `LLM_PROVIDER=mock`, `GITHUB_CONNECTOR_MODE=mock`) mà **không cần tạo `.env` hay API key**.
+Cấu hình mặc định trong [docker-compose.yml](docker-compose.yml) đã sẵn sàng chạy chế độ phát triển (`DEMO_MODE=true`, `LLM_PROVIDER=mock`, `GITHUB_CONNECTOR_MODE=mock`, `EMAIL_PROVIDER=smtp` qua `mailpit`, `CUSTOMER_PROJECT_SCOPE_ENFORCED=true`) mà **không cần tạo `.env` hay API key**.
 
 ```powershell
-# Khởi chạy toàn bộ 6 dịch vụ (PostgreSQL 16 + pgvector, Temporal, Temporal UI, API, 2 Workers)
+# Khởi chạy toàn bộ 7 dịch vụ (PostgreSQL 16 + pgvector, Mailpit, Temporal, Temporal UI, API, 2 Workers)
 docker compose up --build -d
 
-# Kiểm tra trạng thái 6 container
+# Kiểm tra trạng thái 7 container
 docker compose ps
 ```
 
 > [!WARNING]
-> Tệp `.env.example` có đặt `TEMPORAL_ADDRESS=localhost:7233` để chạy Python trực tiếp ngoài Docker. Nếu bạn tạo tệp `.env` khi chạy Docker Compose, hãy giữ `TEMPORAL_ADDRESS=temporal:7233` và `DATABASE_URL=postgresql+asyncpg://vadiras:vadiras_dev_password@postgres:5432/vadiras_flow` (tên dịch vụ nội bộ Docker), nếu không container `api` và `temporal-worker` sẽ tìm nhầm `localhost` bên trong container.
+> Tệp `.env.example` có đặt `TEMPORAL_ADDRESS=localhost:7233` để chạy Python trực tiếp ngoài Docker. Nếu bạn tạo tệp `.env` khi chạy Docker Compose, hãy giữ `TEMPORAL_ADDRESS=temporal:7233`, `SMTP_HOST=mailpit`, `SMTP_PORT=1025` và `DATABASE_URL=postgresql+asyncpg://vadiras:vadiras_dev_password@postgres:5432/vadiras_flow` (tên dịch vụ nội bộ Docker), nếu không container `api` và `temporal-worker` sẽ tìm nhầm `localhost` bên trong container.
 
-**6 dịch vụ sau khi khởi động:**
+**7 dịch vụ sau khi khởi động:**
 
 | Container | Dịch vụ | Vai trò | Cổng truy cập |
 | :--- | :--- | :--- | :--- |
-| `vadiras-api` | `api` | FastAPI + tự động chạy `alembic upgrade head` & nạp seed | `http://localhost:8000` |
+| `vadiras-api` | `api` | FastAPI + tự động chạy `alembic upgrade head` (`0001`–`0011`) & nạp seed | `http://localhost:8000` |
 | `vadiras-postgres` | `postgres` | PostgreSQL 16 tích hợp sẵn `pgvector` | `localhost:5432` |
+| `vadiras-mailpit` | `mailpit` | Hộp thư SMTP cục bộ nhận email xác minh & đặt lại mật khẩu | `http://localhost:8025` (UI) / `1025` (SMTP) |
 | `vadiras-temporal` | `temporal` | Máy chủ điều phối quy trình Temporal | `localhost:7233` |
 | `vadiras-temporal-ui` | `temporal-ui` | Giao diện web giám sát workflow Temporal | `http://localhost:8080` |
 | `vadiras-temporal-worker` | `temporal-worker` | Tiến trình chạy quy trình & activities (`app.modules.runtime.worker`) | nội bộ |
@@ -129,6 +132,7 @@ docker compose ps
 - **Swagger UI:** `http://localhost:8000/docs`
 - **Health Live:** `http://localhost:8000/health/live`
 - **Health Ready (CSDL + Temporal):** `http://localhost:8000/health/ready`
+- **Mailpit Web UI (Email xác minh / Reset PW):** `http://localhost:8025`
 - **Temporal Web UI:** `http://localhost:8080`
 
 **Lệnh vận hành Docker thường dùng:**
@@ -228,6 +232,8 @@ python -m pytest -v
 
 ## 📚 Tài liệu Dự án
 
+- [Tài liệu Bàn giao Frontend & Ảnh hưởng UI/UX (Business / Customer / Personal)](docs/FRONTEND_HANDOVER_BUSINESS_CUSTOMER_PERSONAL.md)
+- [Phân tích 27 Use Case Toàn nền tảng](docs/PLATFORM_USE_CASE_ANALYSIS.md)
 - [Kế hoạch Triển khai Backend & 7 Sơ đồ Kiến trúc](docs/BACKEND_IMPLEMENTATION_PLAN.md)
 - [Đặc tả Kỹ thuật Backend v1](docs/Vadiras_Flow_Backend_Technical_Spec_v1.md)
 - [Sổ tay Vận hành, Kịch bản Trình diễn & Cấu hình GitHub App](docs/DEMO_RUNBOOK.md)

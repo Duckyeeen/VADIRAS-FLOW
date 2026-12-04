@@ -8,10 +8,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from datetime import datetime, timezone
+
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
+from app.modules.projects.models import (
+    Project,
+    ProjectKind,
+    ProjectMember,
+    ProjectMemberRole,
+    ProjectMemberStatus,
+    ProjectStatus,
+)
 from app.modules.identity.models import (
     AgentCapability,
     AgentIdentity,
@@ -65,6 +75,10 @@ DEMO_PERMISSIONS = (
     ("approvals:decide", "Phê duyệt hoặc từ chối yêu cầu thay đổi có rủi ro"),
     ("audit:read", "Xem nhật ký kiểm toán và bằng chứng xác minh"),
     ("agents:read", "Xem danh sách trợ lý AI và năng lực được cấp"),
+    ("projects:read", "Xem danh sách và chi tiết dự án khách hàng"),
+    ("projects:manage", "Tạo, cập nhật, đóng và lưu trữ dự án khách hàng"),
+    ("project_invitations:manage", "Tạo, gia hạn và thu hồi lời mời vào dự án"),
+    ("project_members:manage", "Xem và gỡ thành viên khách hàng khỏi dự án"),
 )
 
 DEMO_ROLES: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -85,6 +99,10 @@ DEMO_ROLES: dict[str, tuple[str, tuple[str, ...]]] = {
             "workflows:manage",
             "approvals:decide",
             "agents:read",
+            "projects:read",
+            "projects:manage",
+            "project_invitations:manage",
+            "project_members:manage",
         ),
     ),
     "security_auditor": (
@@ -241,9 +259,17 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
             await session.execute(sa.select(User).where(User.email == email))
         ).scalar_one_or_none()
         if user is None:
-            user = User(email=email, full_name=full_name, password_hash=shared_pw_hash, is_active=True)
+            user = User(
+                email=email,
+                full_name=full_name,
+                password_hash=shared_pw_hash,
+                is_active=True,
+                email_verified_at=datetime.now(timezone.utc),
+            )
             session.add(user)
             await session.flush()
+        elif user.email_verified_at is None:
+            user.email_verified_at = datetime.now(timezone.utc)
 
         membership = (
             await session.execute(
@@ -320,6 +346,59 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
                         is_enabled=True,
                     )
                 )
+
+    # Bước 6.5: Bảo đảm dự án cách ly nội bộ và các dự án khách hàng mẫu
+    now_utc = datetime.now(timezone.utc)
+    project_by_ref: dict[str, Project] = {}
+    project_specs = [
+        ("__INTERNAL_QUARANTINE__", "Dự án cách ly nội bộ", "__INTERNAL_QUARANTINE__", ProjectKind.INTERNAL_QUARANTINE),
+        ("PRJ-ACME-01", "Dự án hỗ trợ khách hàng Acme", "CUST-ACME", ProjectKind.CUSTOMER_PROJECT),
+        ("PRJ-GLOBEX-01", "Dự án dịch vụ Globex", "CUST-GLOBEX", ProjectKind.CUSTOMER_PROJECT),
+    ]
+    for p_code, p_name, p_ref, p_kind in project_specs:
+        prj = (
+            await session.execute(
+                sa.select(Project).where(Project.organization_id == org.id, Project.code == p_code)
+            )
+        ).scalar_one_or_none()
+        if prj is None:
+            prj = Project(
+                organization_id=org.id,
+                code=p_code,
+                name=p_name,
+                description=f"Dự án mẫu {p_name}",
+                customer_account_ref=p_ref,
+                project_kind=p_kind.value,
+                status=ProjectStatus.ACTIVE.value,
+                created_by_user_id=admin_membership.user_id,
+            )
+            session.add(prj)
+            await session.flush()
+        project_by_ref[p_ref] = prj
+
+    for cust_email, cust_ref in (("customer.a@acme.local", "CUST-ACME"), ("customer.b@globex.local", "CUST-GLOBEX")):
+        cust_mem = membership_by_email[cust_email]
+        prj = project_by_ref[cust_ref]
+        pm_exists = (
+            await session.execute(
+                sa.select(ProjectMember).where(
+                    ProjectMember.project_id == prj.id,
+                    ProjectMember.user_id == cust_mem.user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if pm_exists is None:
+            session.add(
+                ProjectMember(
+                    organization_id=org.id,
+                    project_id=prj.id,
+                    user_id=cust_mem.user_id,
+                    role=ProjectMemberRole.CUSTOMER_MEMBER.value,
+                    status=ProjectMemberStatus.ACTIVE.value,
+                    joined_at=now_utc,
+                    invited_by_user_id=admin_membership.user_id,
+                )
+            )
 
     # Bước 7: Tạo 5 yêu cầu mẫu phủ đủ 5 loại yêu cầu
     sample_requests = [
@@ -425,8 +504,14 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
             description=description,
         )
 
+        target_prj = (
+            project_by_ref[requester.customer_account_ref]
+            if requester.customer_account_ref and requester.customer_account_ref in project_by_ref
+            else project_by_ref["__INTERNAL_QUARANTINE__"]
+        )
         new_req = Request(
             organization_id=org.id,
+            project_id=target_prj.id,
             request_number=req_num,
             title=title,
             description=description,
@@ -440,6 +525,7 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
             impact=impact.value,
             urgency=impact.value,
             requester_membership_id=requester.id,
+            requester_user_id=requester.user_id,
             requester_kind=requester.user_kind,
             customer_account_ref=requester.customer_account_ref,
             department_id=dept_map[dept_code].id,
