@@ -1,4 +1,4 @@
-# Hạ tầng chạy thử cục bộ gọn nhẹ gồm đúng 7 dịch vụ cho VADIRAS FLOW
+# Hạ tầng chạy thử cục bộ gồm 8 dịch vụ Full-Stack cho VADIRAS FLOW
 name: vadiras-flow
 
 services:
@@ -25,8 +25,8 @@ services:
     container_name: vadiras-mailpit
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   temporal:
     image: temporalio/auto-setup:1.25.2
@@ -72,6 +72,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_AUTO_VERIFY_EMAIL: "true"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://vadiras:vadiras_dev_password@postgres:5432/vadiras_flow}
@@ -151,6 +152,27 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://vadiras:vadiras_dev_password@postgres:5432/vadiras_flow}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-chi_dung_cho_phat_trien_cuc_bo_khong_dung_o_moi_truong_that_32ky_tu}
     command: ["python", "-m", "app.modules.observability.outbox"]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        VITE_USE_MOCK_DATA: ${VITE_USE_MOCK_DATA:-false}
+    container_name: vadiras-frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/index.html"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   postgres_data:

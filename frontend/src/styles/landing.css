@@ -1,0 +1,203 @@
+/* =========================================================================
+   VADIRAS FLOW — Scoped Landing & Auth Utilities (Dark Olive Luminous)
+   Scoped safely so it never overrides Workspace Light Mode (#F5F6F2).
+   ========================================================================= */
+
+@layer utilities {
+  .liquid-glass {
+    position: relative;
+    background: linear-gradient(
+      180deg,
+      rgba(231, 232, 217, 0.11) 0%,
+      rgba(116, 124, 94, 0.12) 26%,
+      rgba(23, 29, 19, 0.62) 68%,
+      rgba(16, 20, 12, 0.92) 100%
+    );
+    backdrop-filter: blur(28px) saturate(165%) brightness(1.08);
+    -webkit-backdrop-filter: blur(28px) saturate(165%) brightness(1.08);
+    box-shadow:
+      0 30px 70px -28px rgba(0, 0, 0, 0.8),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+      inset 0 22px 44px -22px rgba(213, 223, 133, 0.16);
+  }
+
+  .liquid-glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(213, 223, 133, 0.18) 28%,
+      rgba(166, 173, 135, 0.08) 65%,
+      rgba(166, 173, 135, 0) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .liquid-glass-hero {
+    position: relative;
+    background: linear-gradient(
+      180deg,
+      rgba(231, 232, 217, 0.12) 0%,
+      rgba(166, 173, 135, 0.1) 22%,
+      rgba(48, 57, 35, 0.2) 48%,
+      rgba(16, 20, 12, 0.82) 82%,
+      rgba(16, 20, 12, 0.98) 100%
+    );
+    backdrop-filter: blur(26px) saturate(175%) brightness(1.12);
+    -webkit-backdrop-filter: blur(26px) saturate(175%) brightness(1.12);
+    box-shadow:
+      0 36px 80px -30px rgba(0, 0, 0, 0.85),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 28px 54px -26px rgba(213, 223, 133, 0.22);
+  }
+
+  .liquid-glass-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(213, 223, 133, 0.2) 24%,
+      rgba(166, 173, 135, 0.07) 60%,
+      rgba(166, 173, 135, 0) 94%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .liquid-glass-row {
+    background: linear-gradient(
+      180deg,
+      rgba(23, 29, 19, 0.56) 0%,
+      rgba(16, 20, 12, 0.72) 100%
+    );
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    border: 1px solid rgba(231, 232, 217, 0.11);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+      0 10px 26px -14px rgba(0, 0, 0, 0.75);
+    transition:
+      border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .liquid-glass-row:hover {
+    border-color: rgba(213, 223, 133, 0.32);
+    background: linear-gradient(
+      180deg,
+      rgba(48, 57, 35, 0.42) 0%,
+      rgba(16, 20, 12, 0.74) 100%
+    );
+  }
+
+  .liquid-glass-icon {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(213, 223, 133, 0.14) 38%,
+      rgba(23, 29, 19, 0.65) 100%
+    );
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.45),
+      inset 0 -4px 10px rgba(16, 20, 12, 0.55),
+      0 8px 20px -8px rgba(0, 0, 0, 0.7);
+  }
+
+  .liquid-glass-pill {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(231, 232, 217, 0.06) 100%
+    );
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 8px 20px -10px rgba(0, 0, 0, 0.65);
+  }
+
+  .glass-panel {
+    @apply liquid-glass;
+  }
+
+  .glass-panel-hover {
+    transition:
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .glass-panel-hover:hover {
+    box-shadow:
+      0 34px 80px -26px rgba(0, 0, 0, 0.88),
+      0 0 42px -16px rgba(213, 223, 133, 0.2),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.34),
+      inset 0 24px 48px -22px rgba(213, 223, 133, 0.22);
+  }
+
+  .mask-fade-bottom {
+    -webkit-mask-image: linear-gradient(to bottom, black 55%, rgba(0, 0, 0, 0.65) 82%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 55%, rgba(0, 0, 0, 0.65) 82%, transparent 100%);
+  }
+
+  .mask-fade-bottom-soft {
+    -webkit-mask-image: linear-gradient(to bottom, black 78%, rgba(0, 0, 0, 0.82) 91%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 78%, rgba(0, 0, 0, 0.82) 91%, transparent 100%);
+  }
+
+  .btn-primary-rect {
+    @apply inline-flex items-center justify-center gap-2 rounded-btn bg-pure-white px-4 py-2.5 text-[13px] font-medium tracking-[-0.01em] text-olive-black transition-all duration-200 hover:bg-warm-white active:scale-[0.98] shadow-white-cta;
+  }
+
+  .btn-secondary-rect {
+    @apply inline-flex items-center justify-center gap-2 rounded-btn px-4 py-2.5 text-[13px] font-normal tracking-[-0.01em] text-pure-white/90 transition-all duration-200 active:scale-[0.98];
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(23, 29, 19, 0.48) 100%
+    );
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid rgba(231, 232, 217, 0.2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .btn-secondary-rect:hover {
+    border-color: rgba(213, 223, 133, 0.42);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(48, 57, 35, 0.52) 100%
+    );
+  }
+
+  .eyebrow-badge {
+    @apply liquid-glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-[11px] font-medium tracking-[0.06em] text-warm-white/90;
+  }
+}
+
+.noise-overlay {
+  background-image: radial-gradient(rgba(231, 232, 217, 0.03) 1px, transparent 0);
+  background-size: 3px 3px;
+}

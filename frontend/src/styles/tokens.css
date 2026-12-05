@@ -1,0 +1,394 @@
+/* ==========================================================================
+   VADIRAS FLOW — Bento Grid, Enhanced Semantic Color & Motion Tokens
+   Brand: Olive #65734B | Sage #A6AD87 | Lime #D5DF85
+   Surface: #F5F6F2 | #FFFFFF | #F0F2EA | Sidebar #202619 | Border #E7E9E1
+   Semantic: Blue #647FCE | Teal #3C9A7B | Amber #D6A044 | Coral #D56A62 | Violet #8B78C5
+   ========================================================================== */
+
+:root {
+  /* Typography Families */
+  --vdr-font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --vdr-font-body: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --vdr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Typography Scale Tokens */
+  --vdr-h1-size: 28px;
+  --vdr-h1-lh: 36px;
+  --vdr-h2-size: 18px;
+  --vdr-h2-lh: 26px;
+  --vdr-h3-size: 15px;
+  --vdr-h3-lh: 22px;
+  --vdr-body-size: 14px;
+  --vdr-body-lh: 21px;
+  --vdr-table-size: 13px;
+  --vdr-table-lh: 20px;
+  --vdr-caption-size: 12px;
+  --vdr-caption-lh: 18px;
+  --vdr-technical-size: 12px;
+  --vdr-technical-lh: 18px;
+  --vdr-kpi-size: 32px;
+  --vdr-kpi-lh: 38px;
+
+  --vdr-fw-regular: 400;
+  --vdr-fw-medium: 500;
+  --vdr-fw-semibold: 600;
+  --vdr-fw-bold: 700;
+
+  /* Brand & Surface Tokens */
+  --vdr-olive: #65734B;
+  --vdr-sage: #A6AD87;
+  --vdr-lime: #D5DF85;
+  --vdr-bg: #F5F6F2;
+  --vdr-surface: #FFFFFF;
+  --vdr-secondary-surface: #F0F2EA;
+  --vdr-sidebar: #202619;
+  --vdr-border: #E7E9E1;
+  --vdr-text-primary: #20251D;
+  --vdr-text-secondary: #818779;
+
+  /* Enhanced Semantic Accents */
+  --vdr-blue: #647FCE;
+  --vdr-blue-soft: #EEF2FA;
+  --vdr-teal: #3C9A7B;
+  --vdr-teal-soft: #EAF6F1;
+  --vdr-amber: #D6A044;
+  --vdr-amber-soft: #FDF5E7;
+  --vdr-coral: #D56A62;
+  --vdr-coral-soft: #FCEEEC;
+  --vdr-violet: #8B78C5;
+  --vdr-violet-soft: #F2EFFA;
+
+  /* Layout Tokens */
+  --vdr-grid-gap: 18px;
+  --vdr-card-radius: 16px;
+  --vdr-card-padding: 18px;
+
+  /* Motion Tokens */
+  --vdr-duration-fast: 150ms;
+  --vdr-duration-normal: 180ms;
+  --vdr-duration-medium: 220ms;
+  --vdr-duration-slow: 300ms;
+  --vdr-duration-chart: 480ms;
+  --vdr-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Crisp Tactile Bento Shadows (Refined, not heavy) */
+  --vdr-shadow-panel:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 8px -4px rgba(32, 38, 25, 0.06),
+    0 1px 2px rgba(32, 38, 25, 0.03);
+  --vdr-shadow-panel-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 10px 24px -12px rgba(32, 38, 25, 0.12),
+    0 2px 6px -1px rgba(32, 38, 25, 0.05);
+  --vdr-shadow-pill:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 2px 6px -2px rgba(32, 38, 25, 0.07);
+  --vdr-shadow-pill-primary:
+    inset 0 1px 0 rgba(213, 223, 133, 0.28),
+    0 4px 12px -4px rgba(83, 95, 61, 0.34);
+  --vdr-shadow-well:
+    inset 0 1px 2px rgba(32, 38, 25, 0.035);
+  --vdr-shadow-floating:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 18px 36px -12px rgba(32, 38, 25, 0.16);
+}
+
+/* ==========================================================================
+   Typography Classes
+   ========================================================================== */
+
+.vdr-h1 {
+  font-family: var(--vdr-font-heading);
+  font-size: var(--vdr-h1-size);
+  line-height: var(--vdr-h1-lh);
+  font-weight: var(--vdr-fw-semibold);
+  letter-spacing: -0.02em;
+}
+
+.vdr-h2 {
+  font-family: var(--vdr-font-heading);
+  font-size: var(--vdr-h2-size);
+  line-height: var(--vdr-h2-lh);
+  font-weight: var(--vdr-fw-semibold);
+  letter-spacing: -0.01em;
+}
+
+.vdr-h3 {
+  font-family: var(--vdr-font-heading);
+  font-size: var(--vdr-h3-size);
+  line-height: var(--vdr-h3-lh);
+  font-weight: var(--vdr-fw-semibold);
+  letter-spacing: -0.005em;
+}
+
+.vdr-body {
+  font-family: var(--vdr-font-body);
+  font-size: var(--vdr-body-size);
+  line-height: var(--vdr-body-lh);
+  font-weight: var(--vdr-fw-regular);
+}
+
+.vdr-table-text {
+  font-family: var(--vdr-font-body);
+  font-size: var(--vdr-table-size);
+  line-height: var(--vdr-table-lh);
+  font-weight: var(--vdr-fw-regular);
+}
+
+.vdr-caption {
+  font-family: var(--vdr-font-body);
+  font-size: var(--vdr-caption-size);
+  line-height: var(--vdr-caption-lh);
+  font-weight: var(--vdr-fw-regular);
+}
+
+.vdr-technical {
+  font-family: var(--vdr-font-mono);
+  font-size: var(--vdr-technical-size);
+  line-height: var(--vdr-technical-lh);
+  font-weight: var(--vdr-fw-regular);
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.vdr-kpi {
+  font-family: var(--vdr-font-heading);
+  font-size: var(--vdr-kpi-size);
+  line-height: var(--vdr-kpi-lh);
+  font-weight: var(--vdr-fw-semibold);
+  letter-spacing: -0.02em;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+.vdr-tnum {
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ==========================================================================
+   Modular Bento Surface & Micro-Interactions
+   ========================================================================== */
+
+.vdr-surface-well {
+  background: var(--vdr-secondary-surface);
+  border: 1px solid var(--vdr-border);
+  box-shadow: var(--vdr-shadow-well);
+}
+
+.vdr-gloss-badge {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.vdr-tactile-lift {
+  transition:
+    transform var(--vdr-duration-fast) var(--vdr-ease),
+    box-shadow var(--vdr-duration-fast) var(--vdr-ease),
+    border-color var(--vdr-duration-fast) var(--vdr-ease),
+    background-color var(--vdr-duration-fast) var(--vdr-ease);
+}
+
+.vdr-tactile-lift:hover {
+  transform: translateY(-1.5px);
+  box-shadow: var(--vdr-shadow-panel-hover);
+}
+
+.vdr-tactile-lift:active {
+  transform: translateY(0) scale(0.992);
+}
+
+.vdr-drag-float {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: var(--vdr-shadow-floating);
+}
+
+/* ==========================================================================
+   Restrained Keyframes (Zero continuous background animations in Workspace)
+   ========================================================================== */
+
+@keyframes vdr-page-enter-kf {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vdr-popover-enter-kf {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vdr-panel-slide-kf {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vdr-toast-enter-kf {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vdr-modal-enter-kf {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vdr-check-pop-kf {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vdr-active-node-pulse-kf {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.vdr-page-enter {
+  animation: vdr-page-enter-kf 200ms var(--vdr-ease) both;
+}
+
+.vdr-kpi-reveal {
+  animation: vdr-page-enter-kf var(--vdr-duration-medium) var(--vdr-ease) both;
+  animation-delay: calc(var(--vdr-stagger-index, 0) * 45ms);
+  transition:
+    transform var(--vdr-duration-fast) var(--vdr-ease),
+    box-shadow var(--vdr-duration-fast) var(--vdr-ease),
+    border-color var(--vdr-duration-fast) var(--vdr-ease);
+}
+
+.vdr-kpi-reveal:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--vdr-shadow-panel-hover);
+}
+
+.vdr-popover-enter {
+  animation: vdr-popover-enter-kf 160ms var(--vdr-ease) both;
+  transform-origin: top right;
+}
+
+.vdr-panel-slide {
+  animation: vdr-panel-slide-kf 200ms var(--vdr-ease) both;
+}
+
+.vdr-toast-enter {
+  animation: vdr-toast-enter-kf var(--vdr-duration-normal) var(--vdr-ease) both;
+}
+
+.vdr-modal-enter {
+  animation: vdr-modal-enter-kf var(--vdr-duration-normal) var(--vdr-ease) both;
+}
+
+.vdr-check-pop {
+  animation: vdr-check-pop-kf var(--vdr-duration-normal) var(--vdr-ease) both;
+}
+
+.vdr-active-node-pulse {
+  animation: vdr-active-node-pulse-kf 1.8s var(--vdr-ease) infinite;
+}
+
+.vdr-timeline-reveal {
+  animation: vdr-page-enter-kf var(--vdr-duration-normal) var(--vdr-ease) both;
+}
+
+/* Smooth Zero-CLS Accordion (180ms) */
+.vdr-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--vdr-duration-normal) var(--vdr-ease),
+    opacity var(--vdr-duration-normal) var(--vdr-ease);
+}
+
+.vdr-accordion-body[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.vdr-accordion-inner {
+  overflow: hidden;
+}
+
+.vdr-sidebar-transition {
+  transition: width 200ms var(--vdr-ease);
+}
+
+.vdr-sidebar-label {
+  transition:
+    opacity var(--vdr-duration-normal) var(--vdr-ease),
+    transform var(--vdr-duration-normal) var(--vdr-ease);
+}
+
+.vdr-focus-ring:focus-visible {
+  outline: 2px solid var(--vdr-olive);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vdr-page-enter,
+  .vdr-kpi-reveal,
+  .vdr-popover-enter,
+  .vdr-panel-slide,
+  .vdr-toast-enter,
+  .vdr-modal-enter,
+  .vdr-check-pop,
+  .vdr-active-node-pulse,
+  .vdr-timeline-reveal {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .vdr-kpi-reveal:hover,
+  .vdr-tactile-lift:hover,
+  .vdr-tactile-lift:active {
+    transform: none !important;
+  }
+
+  .vdr-accordion-body,
+  .vdr-sidebar-transition,
+  .vdr-sidebar-label {
+    transition: none !important;
+  }
+}
