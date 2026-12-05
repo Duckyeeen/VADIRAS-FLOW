@@ -1,41 +1,108 @@
-@import "tailwindcss";
+@import './styles/tokens.css';
+@import './styles/landing.css';
 
-@theme {
-  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-sans: "Be Vietnam Pro", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 @layer base {
   html {
-    font-family: var(--font-sans);
-    color: #0f1d3a;
-    background-color: #eef4fb;
     scroll-behavior: smooth;
   }
 
-  h1,
-  h2,
-  h3,
-  .font-display {
-    font-family: var(--font-display);
+  body {
+    margin: 0;
+    overflow-x: hidden;
+    font-family: var(--vdr-font-body);
+    color: #20251D;
+    background-color: #F5F6F2;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  .tabular-nums {
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    font-variant-numeric: tabular-nums lining-nums;
   }
 }
 
-.vadir-cobalt-bg {
-  background:
-    radial-gradient(110% 85% at 15% 10%, rgba(96, 165, 250, 0.34) 0%, rgba(37, 99, 235, 0) 58%),
-    radial-gradient(90% 80% at 88% 82%, rgba(56, 189, 248, 0.22) 0%, rgba(15, 45, 138, 0) 60%),
-    linear-gradient(155deg, #092166 0%, #1037a4 44%, #1d55d6 78%, #2a6df0 100%);
+@layer components {
+  .vdr-card {
+    @apply rounded-2xl border border-[#E7E9E1] bg-white;
+    box-shadow: var(--vdr-shadow-panel);
+    transition:
+      box-shadow var(--vdr-duration-fast) var(--vdr-ease),
+      border-color var(--vdr-duration-fast) var(--vdr-ease);
+  }
+
+  .vdr-input {
+    @apply h-[38px] w-full rounded-[10px] border border-[#E7E9E1] bg-white px-3 text-[13px] text-[#20251D] placeholder:text-[#818779] transition-colors duration-fast ease-vdr focus:border-[#65734B] focus:outline-none focus:ring-2 focus:ring-[#65734B]/15;
+    box-shadow: var(--vdr-shadow-well);
+  }
+
+  .vdr-btn-primary {
+    @apply inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] bg-[#65734B] px-4 text-[13px] font-medium text-white transition-all duration-fast ease-vdr hover:-translate-y-[1px] hover:bg-[#535F3D] active:translate-y-0 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0;
+    box-shadow: var(--vdr-shadow-pill-primary);
+  }
+
+  .vdr-btn-secondary {
+    @apply inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] border border-[#E7E9E1] bg-white px-4 text-[13px] font-medium text-[#20251D] transition-all duration-fast ease-vdr hover:-translate-y-[1px] hover:border-[#D3DEC2] hover:bg-[#FAFBF8] active:translate-y-0 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0;
+    box-shadow: var(--vdr-shadow-pill);
+  }
+
+  .vdr-btn-danger-outline {
+    @apply inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] border border-[#F1CCC9] bg-white px-4 text-[13px] font-medium text-[#A13E37] transition-all duration-fast ease-vdr hover:-translate-y-[1px] hover:bg-[#FCEEEC] active:translate-y-0 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0;
+    box-shadow: var(--vdr-shadow-pill);
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+.react-flow__node {
+  font-family: var(--vdr-font-body);
+}
+
+.react-flow__controls {
+  border: 1px solid #E7E9E1 !important;
+  border-radius: 12px !important;
+  background: #FFFFFF !important;
+  box-shadow: var(--vdr-shadow-panel) !important;
+  overflow: hidden;
+}
+
+.react-flow__minimap {
+  border: 1px solid #E7E9E1 !important;
+  border-radius: 12px !important;
+  background: #FFFFFF !important;
+  box-shadow: var(--vdr-shadow-panel) !important;
+}
+
+.vdr-node-library {
+  container-type: inline-size;
+}
+
+@container (max-width: 196px) {
+  .vdr-node-library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D5D8CE;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A6AD87;
 }
