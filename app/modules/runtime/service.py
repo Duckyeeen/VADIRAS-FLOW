@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from temporalio.service import RPCError
 
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
 from app.modules.governance.models import ApprovalRequest, ApprovalRequestStatus
@@ -59,6 +60,35 @@ def _to_node_run_out(row) -> WorkflowNodeRunOut:
         started_at=row.started_at,
         finished_at=row.finished_at,
     )
+
+
+def _temporal_terminal_run_status(status: str | None) -> str | None:
+    """Ánh xạ trạng thái kết thúc của Temporal sang trạng thái run trong VADIRAS."""
+    return {
+        "COMPLETED": WorkflowRunStatus.COMPLETED.value,
+        "FAILED": WorkflowRunStatus.FAILED.value,
+        "CANCELLED": WorkflowRunStatus.CANCELLED.value,
+        "CANCELED": WorkflowRunStatus.CANCELLED.value,
+        "TERMINATED": WorkflowRunStatus.CANCELLED.value,
+        "TIMED_OUT": WorkflowRunStatus.TIMED_OUT.value,
+        "PARTIALLY_COMPLETED": WorkflowRunStatus.PARTIALLY_COMPLETED.value,
+    }.get(status or "")
+
+
+async def _sync_terminal_run_status_from_temporal(
+    session: AsyncSession,
+    *,
+    run: WorkflowRun,
+    gateway: TemporalRuntimeGateway,
+) -> None:
+    """Đồng bộ trạng thái terminal thật từ Temporal sau tín hiệu hủy bị từ chối do run đã kết thúc."""
+    temporal_status = await gateway.describe_workflow_status(run.temporal_workflow_id)
+    mapped_status = _temporal_terminal_run_status(temporal_status)
+    if mapped_status is None:
+        return
+    run.status = mapped_status
+    run.finished_at = run.finished_at or datetime.now(timezone.utc)
+    await session.commit()
 
 
 def _to_replan_proposal_out(row: WorkflowReplanProposal) -> ReplanProposalOut:
@@ -399,6 +429,10 @@ async def cancel_workflow_run_for_actor(
     if run is None:
         raise NotFoundError("Không tìm thấy lượt chạy quy trình.", code="WORKFLOW_RUN_NOT_FOUND")
 
+    if run.status in TERMINAL_RUN_STATUSES:
+        await _sync_terminal_run_status_from_temporal(session, run=run, gateway=gateway)
+        return await _load_full_run_out(session, organization_id=actor.organization_id, run=run)
+
     assert_valid_run_transition(run.status, WorkflowRunStatus.CANCELLED.value)
     run.status = WorkflowRunStatus.CANCELLED.value
     run.finished_at = datetime.now(timezone.utc)
@@ -417,7 +451,12 @@ async def cancel_workflow_run_for_actor(
         safe_metadata={"reason": reason},
     )
     await session.commit()
-    await gateway.signal_cancel(run.temporal_workflow_id, reason)
+    try:
+        await gateway.signal_cancel(run.temporal_workflow_id, reason)
+    except RPCError as exc:
+        if "workflow execution already completed" not in str(exc).lower():
+            raise
+        await _sync_terminal_run_status_from_temporal(session, run=run, gateway=gateway)
     return await _load_full_run_out(session, organization_id=actor.organization_id, run=run)
 
 

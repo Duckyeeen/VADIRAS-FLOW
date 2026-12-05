@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     app_port: int = 8000
     log_level: str = "INFO"
     demo_mode: bool = True
+    demo_auto_verify_email: bool = False
 
     # Danh sách các địa chỉ giao diện web được phép gọi API (phân cách bằng dấu phẩy)
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:5173"

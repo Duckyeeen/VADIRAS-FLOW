@@ -31,5 +31,5 @@ USER appuser
 
 EXPOSE 8000
 
-# Nâng cấp bảng CSDL mới nhất, nạp dữ liệu mẫu khi bật DEMO_MODE=true và mở máy chủ FastAPI
-CMD ["sh", "-c", "alembic upgrade head && if [ \"${DEMO_MODE:-true}\" = \"true\" ]; then python -m scripts.seed_demo; fi && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Nâng cấp bảng CSDL mới nhất, nạp dữ liệu mẫu (VDR + 3 công ty demo) khi bật DEMO_MODE=true và mở máy chủ FastAPI
+CMD ["sh", "-c", "alembic upgrade head && if [ \"${DEMO_MODE:-true}\" = \"true\" ]; then python -m scripts.seed_demo && python -m scripts.seed_demo_companies; fi && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import create_engine_and_session_factory
+# Register the scope tables referenced by OutboxEvent in this worker process.
+import app.modules.identity.models as _identity_models
+import app.modules.personal.models as _personal_models
 
 from .models import OutboxEvent, OutboxStatus
 

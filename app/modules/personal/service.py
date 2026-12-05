@@ -147,7 +147,9 @@ async def register_personal(
             full_name=full_name.strip(),
             password_hash=hash_password(password),
             is_active=True,
-            email_verified_at=None,
+            email_verified_at=(
+                datetime.now(timezone.utc) if settings.demo_auto_verify_email else None
+            ),
         )
         session.add(user)
         try:
@@ -160,13 +162,14 @@ async def register_personal(
             )
             session.add(workspace)
             await session.flush()
-            await issue_email_verification_for_user(
-                session,
-                user=user,
-                settings=settings,
-                email_sender=email_sender,
-                enforce_cooldown=False,
-            )
+            if not settings.demo_auto_verify_email:
+                await issue_email_verification_for_user(
+                    session,
+                    user=user,
+                    settings=settings,
+                    email_sender=email_sender,
+                    enforce_cooldown=False,
+                )
             await record_personal_activity(
                 session,
                 workspace_id=workspace.id,
