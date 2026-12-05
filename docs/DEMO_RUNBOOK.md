@@ -60,7 +60,7 @@ Hệ thống đóng gói gọn nhẹ gồm đúng 6 dịch vụ trong [docker-co
 
 ## 3. Tài khoản Mẫu Thử Nghiệm (Chỉ Dùng Cho Demo Cục Bộ)
 
-Kịch bản [demo_seed.py](file:///c:/GitHub/VADIRAS-FLOW/data/seeds/demo_seed.py) tự động khởi tạo 1 tổ chức (`vadiras-demo`), 6 phòng ban (`SUPPORT`, `ENGINEERING`, `DEVOPS`, `SECURITY`, `PRODUCT`, `MANAGEMENT`), 9 danh tính trợ lý AI, 5 yêu cầu mẫu và 7 tài khoản đăng nhập với mật khẩu thử nghiệm chung `VadirasDemo#2026`:
+Kịch bản [demo_seed.py](file:///c:/GitHub/VADIRAS-FLOW/data/seeds/demo_seed.py) tự động khởi tạo 1 tổ chức (`vadiras-demo`), 6 phòng ban (`SUPPORT`, `ENGINEERING`, `DEVOPS`, `SECURITY`, `PRODUCT`, `MANAGEMENT`), 9 danh tính trợ lý AI, 5 yêu cầu mẫu và 7 tài khoản đăng nhập với mật khẩu thử nghiệm chung `DEMO_DEV_PASSWORD`:
 
 | Email | Vai trò | Phòng ban | Quyền hạn trình diễn chính |
 |---|---|---|---|

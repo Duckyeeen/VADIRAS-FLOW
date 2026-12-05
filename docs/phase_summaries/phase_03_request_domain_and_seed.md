@@ -47,7 +47,7 @@
 
 1. **Làm sạch và bảo vệ dữ liệu tiếp nhận:** Khi tạo yêu cầu mới, văn bản gốc được giữ nguyên trong `description`, đồng thời tạo bản sạch `sanitized_description` đã che email, số điện thoại, số thẻ và khóa bí mật để chuẩn bị đưa sang phân hệ AI ở Giai đoạn 4. Các cụm từ cài cắm câu lệnh bất thường được ghi nhận vào `injection_flags_json` để cảnh báo nội bộ.
 2. **Cô lập khách hàng nhiều lớp:** Tài khoản `CUSTOMER_CONTACT` chỉ truy vấn được yêu cầu của chính mình hoặc cùng mã khách hàng (`customer_account_ref`), chỉ nhận dữ liệu qua khuôn mẫu `RequestCustomerOut` (không có `pii_redactions`, `injection_flags`, `sanitized_description`, `human_tasks`, `metadata`) và chỉ thấy tin nhắn có nhãn `CUSTOMER_VISIBLE`.
-3. **Danh sách 7 tài khoản thử nghiệm trong `demo_seed.py` (CHỈ DÙNG CHO MÔI TRƯỜNG PHÁT TRIỂN CỤC BỘ, mật khẩu mẫu `VadirasDemo#2026`):**
+3. **Danh sách 7 tài khoản thử nghiệm trong `demo_seed.py` (CHỈ DÙNG CHO MÔI TRƯỜNG PHÁT TRIỂN CỤC BỘ, mật khẩu mẫu `DEMO_DEV_PASSWORD`):**
    - `admin@vadiras.local` (Quản trị viên — Phòng Quản lý)
    - `manager@vadiras.local` (Quản lý phòng ban — Phòng Kỹ thuật)
    - `security@vadiras.local` (Kiểm toán & Bảo mật — Phòng An toàn thông tin)

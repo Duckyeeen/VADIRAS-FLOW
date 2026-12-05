@@ -102,6 +102,19 @@ class TemporalRuntimeGateway:
         handle = client.get_workflow_handle(temporal_workflow_id)
         await handle.signal(signal_name, arg)
 
+    async def describe_workflow_status(self, temporal_workflow_id: str) -> str | None:
+        """Đọc trạng thái terminal Temporal và kết quả nghiệp vụ nếu workflow hoàn tất."""
+        client = await self._ensure_client()
+        if client is None:
+            return None
+        handle = client.get_workflow_handle(temporal_workflow_id)
+        description = await handle.describe()
+        if description.status.name == "COMPLETED":
+            result = await handle.result()
+            if isinstance(result, dict) and isinstance(result.get("terminal_status"), str):
+                return result["terminal_status"]
+        return description.status.name
+
     async def signal_pause(self, temporal_workflow_id: str, reason: str = "") -> None:
         """Gửi tín hiệu tạm dừng tới quy trình đang chạy trên Temporal."""
         await self._send_signal(temporal_workflow_id, "pause_run", reason)

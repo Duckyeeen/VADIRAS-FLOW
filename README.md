@@ -156,7 +156,7 @@ uvicorn app.main:app --reload --port 8000
 
 ## 👥 Tài khoản Demo Cục bộ
 
-Khi bật `DEMO_MODE=true`, [demo_seed.py](data/seeds/demo_seed.py) tự động khởi tạo **1 tổ chức** (`vadiras-demo`), **6 phòng ban**, **9 trợ lý AI**, **5 yêu cầu mẫu** và **7 tài khoản** với mật khẩu thử nghiệm chung `VadirasDemo#2026`:
+Khi bật `DEMO_MODE=true`, [demo_seed.py](data/seeds/demo_seed.py) tự động khởi tạo **1 tổ chức** (`vadiras-demo`), **6 phòng ban**, **9 trợ lý AI**, **5 yêu cầu mẫu** và **7 tài khoản** với mật khẩu thử nghiệm chung `DEMO_DEV_PASSWORD`:
 
 | Email | Vai trò | Phòng ban | Phạm vi trình diễn chính |
 | :--- | :--- | :--- | :--- |

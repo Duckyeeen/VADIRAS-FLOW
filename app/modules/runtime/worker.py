@@ -11,6 +11,10 @@ from temporalio.worker import Worker
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import create_engine_and_session_factory
+# Register personal-scope tables referenced by WorkflowRun in this worker process.
+import app.modules.personal.models as _personal_models
+# Register the project table referenced by Request.project_id in this worker process.
+import app.modules.projects.models as _project_models
 
 from .activities import RuntimeActivities
 from .workflows import RequestOrchestrationWorkflow
