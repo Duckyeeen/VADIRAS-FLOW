@@ -34,6 +34,8 @@ class CandidateWorkflowNode(ContractModel):
     type: str = Field(min_length=2, max_length=64)
     name: str = Field(min_length=1, max_length=200)
     config: dict[str, Any] = Field(default_factory=dict)
+    resource_scope: str | None = Field(default=None, max_length=255)
+    risk_class: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] = "LOW"
 
 
 class CandidateWorkflowEdge(ContractModel):
@@ -42,7 +44,7 @@ class CandidateWorkflowEdge(ContractModel):
     id: str = Field(min_length=1, max_length=64)
     source: str = Field(min_length=1, max_length=64)
     target: str = Field(min_length=1, max_length=64)
-    condition: str | None = Field(default=None, max_length=500)
+    condition: dict[str, Any] | None = None
     label: str | None = Field(default=None, max_length=120)
 
 
@@ -119,5 +121,5 @@ class SwarmAnalysisResult(ContractModel):
     assumptions: list[str] = Field(default_factory=list)
     evidence_refs: list[str] = Field(default_factory=list)
     confidence_score: float = Field(ge=0.0, le=1.0)
-    rounds_executed: int = Field(ge=1)
+    rounds_executed: int = Field(ge=0)
     agent_logs: list[AgentExecutionLog] = Field(default_factory=list)

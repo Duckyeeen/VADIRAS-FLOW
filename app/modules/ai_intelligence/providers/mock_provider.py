@@ -199,13 +199,23 @@ class MockLLMProvider:
                         "id": "n4_action",
                         "type": "CONNECTOR_ACTION",
                         "name": "Tạo phiếu theo dõi trên GitHub",
-                        "config": {"connector": "github", "action": "create_issue"},
+                        "resource_scope": "github:repo:Duckyeeen/VADIRAS-FLOW",
+                        "risk_class": "HIGH" if needs_approval else "LOW",
+                        "config": {
+                            "connector": "github",
+                            "action": "create_issue",
+                            "target_repository": "Duckyeeen/VADIRAS-FLOW",
+                        },
                     },
                     {
                         "id": "n5_verify",
                         "type": "VERIFICATION",
                         "name": "Đối chiếu bằng chứng hoàn tất",
-                        "config": {"require_read_back": True},
+                        "config": {
+                            "require_read_back": True,
+                            "postconditions": ["issue_exists_in_allowlisted_repo"],
+                            "evidence_sources": ["github_issue_readback"],
+                        },
                     },
                     {
                         "id": "n6_end",

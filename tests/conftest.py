@@ -131,6 +131,7 @@ async def seeded_env(
         perm_projects_manage = Permission(code="projects:manage", description="Tạo, đóng và lưu trữ dự án")
         perm_project_inv_manage = Permission(code="project_invitations:manage", description="Mời và thu hồi lời mời dự án")
         perm_project_mem_manage = Permission(code="project_members:manage", description="Xem và gỡ thành viên dự án")
+        perm_audit_read = Permission(code="audit:read", description="Xem nhật ký kiểm toán")
         session.add_all(
             [
                 perm_users_read,
@@ -148,6 +149,7 @@ async def seeded_env(
                 perm_projects_manage,
                 perm_project_inv_manage,
                 perm_project_mem_manage,
+                perm_audit_read,
             ]
         )
         await session.flush()
@@ -177,6 +179,7 @@ async def seeded_env(
                 RolePermission(role_id=role_admin_a.id, permission_id=perm_projects_manage.id),
                 RolePermission(role_id=role_admin_a.id, permission_id=perm_project_inv_manage.id),
                 RolePermission(role_id=role_admin_a.id, permission_id=perm_project_mem_manage.id),
+                RolePermission(role_id=role_admin_a.id, permission_id=perm_audit_read.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_users_read.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_depts_read.id),
                 RolePermission(role_id=role_mgr_a.id, permission_id=perm_req_create.id),
@@ -202,9 +205,11 @@ async def seeded_env(
                 RolePermission(role_id=role_admin_b.id, permission_id=perm_depts_read.id),
                 RolePermission(role_id=role_admin_b.id, permission_id=perm_req_create.id),
                 RolePermission(role_id=role_admin_b.id, permission_id=perm_req_read_all.id),
+                RolePermission(role_id=role_admin_b.id, permission_id=perm_req_update.id),
                 RolePermission(role_id=role_admin_b.id, permission_id=perm_tasks_read.id),
                 RolePermission(role_id=role_admin_b.id, permission_id=perm_agents_read.id),
                 RolePermission(role_id=role_admin_b.id, permission_id=perm_approvals_decide.id),
+                RolePermission(role_id=role_admin_b.id, permission_id=perm_audit_read.id),
             ]
         )
 

@@ -12,6 +12,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from app.core.errors import AuthorizationError, ConflictError, ValidationAppError
+from app.modules.ai_intelligence.models import LLMCallRecord
 from app.modules.ai_intelligence.prompts.registry import PromptRegistry
 from app.modules.ai_intelligence.providers.base import LLMProvider
 from app.modules.ai_intelligence.providers.mock_provider import MockLLMProvider
@@ -27,7 +28,15 @@ from app.modules.connectors.idempotency import ConnectorOperationExecutor
 from app.modules.governance.models import ApprovalRequest, ApprovalRequestStatus
 from app.modules.governance.policy_engine import PolicyEvaluationContext, compute_parameter_hash
 from app.modules.governance.tool_broker import ToolBroker
-from app.modules.identity.models import Department
+from app.modules.identity.models import (
+    Department,
+    Membership,
+    MembershipRole,
+    MembershipStatus,
+    Permission,
+    RolePermission,
+)
+from app.modules.requests.intake import sanitize_text_output
 from app.modules.requests.models import HumanTask, HumanTaskStatus, Request, VisibilityLevel
 from app.modules.verification.engine import VerificationEngine
 from app.modules.verification.models import ExecutionEvidence
@@ -237,22 +246,65 @@ class RuntimeActivities:
                 else str((cfg.get("roles") or ["technical_analyst"])[0])
             )
             prompt_spec = self._prompts.get_prompt(role_code)
+            sanitized_inputs = {
+                k: sanitize_text_output(v) if isinstance(v, str) else v
+                for k, v in inp.resolved_inputs.items()
+            }
             res = await self._llm_provider.generate_structured(
                 role_code=role_code,
                 system_prompt=prompt_spec.system_prompt,
                 user_context={
                     "request_id": inp.request_id,
                     "node_id": inp.node_id,
-                    "node_name": inp.node_name,
-                    "inputs": inp.resolved_inputs,
+                    "node_name": sanitize_text_output(inp.node_name),
+                    "inputs": sanitized_inputs,
                 },
                 output_model=SpecialistFinding,
                 max_repair_attempts=2,
             )
             parsed = res.parsed
+
+            # Ghi nhận vết gọi LLM trong runtime vào bảng `llm_call_records`
+            async with self._session_factory() as session:
+                session.add(
+                    LLMCallRecord(
+                        organization_id=None if inp.scope_type == "PERSONAL" else inp.organization_id,
+                        personal_workspace_id=inp.personal_workspace_id if inp.scope_type == "PERSONAL" else None,
+                        request_id=inp.request_id,
+                        agent_run_id=None,
+                        analysis_job_id=f"rt:{inp.workflow_run_id}:{inp.node_id}",
+                        provider=self._llm_provider.provider_name,
+                        model=self._llm_provider.model_name,
+                        purpose=f"runtime:{ntype.lower()}:{role_code}",
+                        prompt_version=prompt_spec.version,
+                        status=res.status,
+                        repair_attempts=res.repair_attempts,
+                        latency_ms=res.latency_ms,
+                        prompt_tokens=res.usage.prompt_tokens,
+                        completion_tokens=res.usage.completion_tokens,
+                        cost_usd=res.usage.cost_usd,
+                        cost_source=res.usage.cost_source,
+                    )
+                )
+                await session.commit()
+
+            risk_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+            inp_risk = (inp.risk_class or "LOW").upper()
+            effective_risk = max(
+                (inp_risk, parsed.risk_level),
+                key=lambda lvl: risk_rank.get(lvl, 1),
+            )
+            if effective_risk == "CRITICAL" and parsed.hard_blockers:
+                raise ApplicationError(
+                    "; ".join(parsed.hard_blockers),
+                    type=ErrorClass.PERMISSION.value,
+                    non_retryable=True,
+                )
+
             if ntype == "AI_ANALYSIS":
                 out = {
-                    "risk_level": "HIGH" if inp.risk_class == "HIGH" else "MEDIUM",
+                    "risk_level": effective_risk,
+                    "hard_blockers": parsed.hard_blockers,
                     "decision_summary": parsed.decision_summary,
                     "findings": parsed.findings,
                     "evidence_refs": parsed.evidence_refs,
@@ -260,6 +312,8 @@ class RuntimeActivities:
                 }
             else:
                 out = {
+                    "risk_level": effective_risk,
+                    "hard_blockers": parsed.hard_blockers,
                     "agent_output": parsed.decision_summary,
                     "findings": parsed.findings,
                     "confidence": parsed.confidence,
@@ -387,7 +441,20 @@ class RuntimeActivities:
 
                 actor_type = str(cfg.get("actor_type") or "EMPLOYEE").strip().upper()
                 actor_id = str(cfg.get("actor_id") or inp.started_by_user_id)
-                actor_perms = ("workflows:manage", "requests:update", "connectors:execute") if actor_type == "EMPLOYEE" else ()
+                actor_perms: tuple[str, ...] = ()
+                if actor_type != "AGENT" and inp.started_by_membership_id:
+                    perm_stmt = (
+                        sa.select(Permission.code)
+                        .join(RolePermission, RolePermission.permission_id == Permission.id)
+                        .join(MembershipRole, MembershipRole.role_id == RolePermission.role_id)
+                        .join(Membership, Membership.id == MembershipRole.membership_id)
+                        .where(
+                            Membership.id == inp.started_by_membership_id,
+                            Membership.organization_id == inp.organization_id,
+                            Membership.status == MembershipStatus.ACTIVE.value,
+                        )
+                    )
+                    actor_perms = tuple(sorted(set((await session.execute(perm_stmt)).scalars().all())))
 
                 ctx = PolicyEvaluationContext(
                     organization_id=inp.organization_id,

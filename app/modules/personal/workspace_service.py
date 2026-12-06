@@ -1012,13 +1012,14 @@ async def analyze_personal_request(
     prompts = PromptRegistry()
     spec = prompts.get_prompt("request_analyst")
 
+    safe_title, _ = intake.redact_pii(req.title)
     llm_res = await provider.generate_structured(
         role_code="request_analyst",
         system_prompt=spec.system_prompt,
         user_context={
             "request_id": req.id,
             "request_number": req.request_number,
-            "title": req.title,
+            "title": safe_title,
             "sanitized_description": req.sanitized_description,
             "request_type": req.request_type,
         },

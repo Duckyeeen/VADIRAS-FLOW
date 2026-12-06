@@ -135,6 +135,22 @@ async def ingest_github_webhook(
     session.add(inbox)
     await session.flush()
 
+    # Nếu webhook khai báo installation.id nhưng không khớp bất kỳ cài đặt nào của tổ chức -> bỏ qua an toàn
+    if inst_ext_id is not None and installation is None and cleaned_event != "ping":
+        inbox.status = WebhookInboxStatus.IGNORED.value
+        inbox.error_message = f"Không tìm thấy cài đặt GitHub hợp lệ cho installation `{inst_ext_id}`."
+        inbox.processed_at = datetime.now(timezone.utc)
+        await session.commit()
+        return WebhookReceiptOut(
+            accepted=True,
+            duplicate=False,
+            delivery_id=inbox.delivery_id,
+            event_type=inbox.event_type,
+            status=inbox.status,
+            inbox_id=inbox.id,
+            reason=inbox.error_message,
+        )
+
     # Kiểm tra sự kiện và phạm vi kho trước khi đối soát
     if cleaned_event not in SUPPORTED_GITHUB_EVENTS:
         inbox.status = WebhookInboxStatus.IGNORED.value
@@ -166,13 +182,16 @@ async def ingest_github_webhook(
             reason=inbox.error_message,
         )
 
-    # Đối chiếu tìm giao dịch và lượt chạy quy trình tương ứng theo mã phiếu ngoài
+    # Đối chiếu tìm giao dịch và lượt chạy quy trình tương ứng theo mã phiếu ngoài (bắt buộc khóa organization_id nếu có)
     correlated_run_id: str | None = None
     if repo_full_name and issue_number is not None:
         ext_id = f"{repo_full_name}#{issue_number}"
+        op_filters = [ConnectorOperationRecord.external_id == ext_id]
+        if org_id is not None:
+            op_filters.append(ConnectorOperationRecord.organization_id == org_id)
         op_stmt = (
             sa.select(ConnectorOperationRecord)
-            .where(ConnectorOperationRecord.external_id == ext_id)
+            .where(*op_filters)
             .order_by(ConnectorOperationRecord.created_at.desc())
             .limit(1)
         )

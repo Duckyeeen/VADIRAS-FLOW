@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import AuthorizationError, ConflictError, NotFoundError
 from app.modules.identity.models import Organization
 from app.modules.identity.schemas import PaginationMeta
 from app.modules.identity.service import (
@@ -46,6 +46,7 @@ from .models import (
     ProjectInvitationStatus,
     ProjectKind,
     ProjectMember,
+    ProjectMemberRole,
     ProjectMemberStatus,
     ProjectStatus,
 )
@@ -879,6 +880,15 @@ async def list_customer_project_requests(
     )
 
 
+def _require_project_write_role(scope: ProjectScope) -> None:
+    """Chặn vai trò chỉ xem (`CUSTOMER_VIEWER`) thực hiện các thao tác ghi trong dự án."""
+    if scope.project_role == ProjectMemberRole.CUSTOMER_VIEWER.value:
+        raise AuthorizationError(
+            "Vai trò CUSTOMER_VIEWER chỉ được phép xem, không thể tạo yêu cầu hoặc gửi phản hồi.",
+            code="CUSTOMER_VIEWER_READ_ONLY",
+        )
+
+
 async def create_customer_project_request(
     session: AsyncSession,
     *,
@@ -887,6 +897,7 @@ async def create_customer_project_request(
     idempotency_key: str | None = None,
 ) -> tuple[RequestCustomerOut, bool]:
     """Tạo yêu cầu mới gắn chặt vào `project_id`, `organization_id` và `customer_account_ref` từ DB."""
+    _require_project_write_role(scope)
     cleaned_key = idempotency_key.strip()[:128] if idempotency_key and idempotency_key.strip() else None
     if cleaned_key:
         existing = await request_repo.get_request_by_idempotency_key(
@@ -1005,6 +1016,7 @@ async def add_customer_project_message(
     request_id: str,
     payload: CustomerCreateMessageIn,
 ) -> RequestMessageOut:
+    _require_project_write_role(scope)
     req = await _load_project_request_or_404(session, scope=scope, request_id=request_id)
     msg = RequestMessage(
         organization_id=scope.organization_id,
@@ -1029,6 +1041,7 @@ async def submit_customer_project_clarification(
     request_id: str,
     payload: CustomerClarificationIn,
 ) -> RequestCustomerOut:
+    _require_project_write_role(scope)
     req = await _load_project_request_or_404(session, scope=scope, request_id=request_id)
     msg = RequestMessage(
         organization_id=scope.organization_id,

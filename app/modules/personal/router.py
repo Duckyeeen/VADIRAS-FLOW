@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.db.session import get_db_session
 from app.modules.identity.dependencies import get_app_settings
 from app.modules.identity.schemas import GenericAcceptedOut, TokenResponse
@@ -80,9 +81,11 @@ def _get_gateway(request: Request, settings: Settings) -> TemporalRuntimeGateway
 )
 async def register_personal(
     payload: PersonalRegisterIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> GenericAcceptedOut:
+    enforce_auth_rate_limit(request, bucket="personal_register", identifier=str(payload.email))
     return await service.register_personal(
         session,
         full_name=payload.full_name,
@@ -95,9 +98,11 @@ async def register_personal(
 @router.post("/auth/personal/login", response_model=TokenResponse, summary="Đăng nhập Personal")
 async def login_personal(
     payload: PersonalLoginIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
+    enforce_auth_rate_limit(request, bucket="personal_login", identifier=str(payload.email))
     return await service.login_personal(
         session,
         email=str(payload.email),

@@ -5,9 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.correlation import get_correlation_id
+from app.core.errors import AuthorizationError
+from app.modules.requests.intake import redact_pii
 
 from .models import AuditLog
 
@@ -48,7 +51,28 @@ def sanitize_audit_metadata(value: Any) -> Any:
         return cleaned
     if isinstance(value, list):
         return [sanitize_audit_metadata(item) for item in value]
+    if isinstance(value, str):
+        cleaned_str, _ = redact_pii(value)
+        return cleaned_str
     return value
+
+
+@sa.event.listens_for(AuditLog, "before_update")
+def _prevent_audit_log_update(_mapper: Any, _connection: Any, _target: AuditLog) -> None:
+    """Khóa bất biến tầng ORM: tuyệt đối cấm chỉnh sửa bản ghi `audit_logs`."""
+    raise AuthorizationError(
+        "Nhật ký kiểm toán là bất biến (append-only), không được phép chỉnh sửa.",
+        code="AUDIT_LOG_IMMUTABLE",
+    )
+
+
+@sa.event.listens_for(AuditLog, "before_delete")
+def _prevent_audit_log_delete(_mapper: Any, _connection: Any, _target: AuditLog) -> None:
+    """Khóa bất biến tầng ORM: tuyệt đối cấm xóa bản ghi `audit_logs`."""
+    raise AuthorizationError(
+        "Nhật ký kiểm toán là bất biến (append-only), không được phép xóa.",
+        code="AUDIT_LOG_IMMUTABLE",
+    )
 
 
 async def record_audit_log(
