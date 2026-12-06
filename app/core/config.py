@@ -111,10 +111,19 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
-        """Chuẩn hóa URL PostgreSQL cloud và chuyển SQLite mặc định sang `/tmp` khi chạy trên Vercel."""
+        """Chuẩn hóa URL PostgreSQL cloud (Neon/Vercel Storage) và chuyển SQLite mặc định sang `/tmp` trên Vercel."""
         cleaned = value.strip()
-        if os.getenv("VERCEL") and cleaned == "sqlite+aiosqlite:///./vadiraflow_dev.db":
-            return "sqlite+aiosqlite:////tmp/vadiraflow_demo.db"
+        if cleaned == "sqlite+aiosqlite:///./vadiraflow_dev.db":
+            cloud_pg_url = (
+                os.getenv("POSTGRES_URL")
+                or os.getenv("POSTGRES_PRISMA_URL")
+                or os.getenv("NEON_DATABASE_URL")
+                or ""
+            ).strip()
+            if cloud_pg_url:
+                cleaned = cloud_pg_url
+            elif os.getenv("VERCEL"):
+                return "sqlite+aiosqlite:////tmp/vadiraflow_demo.db"
         if cleaned.startswith("postgres://"):
             return "postgresql+asyncpg://" + cleaned[len("postgres://") :]
         if cleaned.startswith("postgresql://"):

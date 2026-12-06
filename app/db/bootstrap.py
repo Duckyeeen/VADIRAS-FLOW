@@ -41,24 +41,43 @@ async def ensure_database_initialized(
         if settings.database_url in _initialized_urls:
             return
 
-        async with engine.begin() as conn:
-            has_users = await conn.run_sync(
-                lambda sync_conn: sa.inspect(sync_conn).has_table("users")
-            )
-            if not has_users:
-                await conn.run_sync(Base.metadata.create_all)
-
-        if settings.demo_mode:
-            async with session_factory() as session:
-                org_count = (
-                    await session.execute(sa.text("SELECT COUNT(*) FROM organizations"))
-                ).scalar_one()
-                if org_count == 0:
-                    from data.seeds.demo_companies_seed import seed_demo_companies
-                    from data.seeds.demo_seed import seed_demo_data
-
-                    with deterministic_uuid_scope():
-                        await seed_demo_data(session)
-                        await seed_demo_companies(session)
+        is_postgres = not settings.database_url.startswith("sqlite")
+        if is_postgres:
+            # Khóa tư vấn PostgreSQL ngăn race-condition khi nhiều instance serverless khởi động cùng lúc trên DB mới
+            async with engine.connect() as lock_conn:
+                await lock_conn.execute(sa.text("SELECT pg_advisory_lock(20260401)"))
+                try:
+                    await _create_tables_and_seed(engine, session_factory, settings)
+                finally:
+                    await lock_conn.execute(sa.text("SELECT pg_advisory_unlock(20260401)"))
+        else:
+            await _create_tables_and_seed(engine, session_factory, settings)
 
         _initialized_urls.add(settings.database_url)
+
+
+async def _create_tables_and_seed(
+    engine: AsyncEngine,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    """Tạo bảng còn thiếu và nạp dữ liệu demo ban đầu một cách an toàn."""
+    async with engine.begin() as conn:
+        has_users = await conn.run_sync(
+            lambda sync_conn: sa.inspect(sync_conn).has_table("users")
+        )
+        if not has_users:
+            await conn.run_sync(Base.metadata.create_all)
+
+    if settings.demo_mode:
+        async with session_factory() as session:
+            org_count = (
+                await session.execute(sa.text("SELECT COUNT(*) FROM organizations"))
+            ).scalar_one()
+            if org_count == 0:
+                from data.seeds.demo_companies_seed import seed_demo_companies
+                from data.seeds.demo_seed import seed_demo_data
+
+                with deterministic_uuid_scope():
+                    await seed_demo_data(session)
+                    await seed_demo_companies(session)

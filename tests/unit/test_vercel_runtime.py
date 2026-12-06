@@ -60,6 +60,9 @@ def test_vercel_entrypoint_imports_without_optional_heavy_packages() -> None:
 def test_settings_vercel_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """Khi chạy trên Vercel không khai báo env var bổ sung, các cờ fallback demo tự bật an toàn."""
     monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_PRISMA_URL", raising=False)
+    monkeypatch.delenv("NEON_DATABASE_URL", raising=False)
     settings = Settings(_env_file=None)
 
     assert settings.database_url == "sqlite+aiosqlite:////tmp/vadiraflow_demo.db"
@@ -67,6 +70,21 @@ def test_settings_vercel_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.should_use_local_workflow_fallback() is True
     assert settings.should_auto_verify_email() is True
     assert settings.get_cors_origin_regex() == r"https://.*\.vercel\.app"
+
+
+def test_settings_picks_up_vercel_postgres_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Khi gắn Neon / Vercel Storage (`POSTGRES_URL`), backend tự động chuyển sang `postgresql+asyncpg://`."""
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv(
+        "POSTGRES_URL",
+        "postgres://neondb_owner:secret@ep-demo.us-east-1.aws.neon.tech/neondb?sslmode=require",
+    )
+    settings = Settings(_env_file=None)
+
+    assert settings.database_url == (
+        "postgresql+asyncpg://neondb_owner:secret@ep-demo.us-east-1.aws.neon.tech/neondb?sslmode=require"
+    )
+    assert settings.should_auto_init_db() is True
 
 
 @pytest.mark.asyncio
