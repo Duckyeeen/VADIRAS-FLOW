@@ -32,20 +32,38 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 }) => {
   const titleId = useId();
   const descId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const onCancelRef = useRef(onCancel);
+  const loadingRef = useRef(loading);
 
+  onCancelRef.current = onCancel;
+  loadingRef.current = loading;
+
+  // Chỉ focus duy nhất 1 lần khi hộp thoại mở (ưu tiên ô nhập liệu đầu tiên nếu có)
   useEffect(() => {
     if (!open) return;
-    cancelBtnRef.current?.focus();
+    const firstInput = dialogRef.current?.querySelector<HTMLElement>(
+      'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])',
+    );
+    if (firstInput) {
+      firstInput.focus();
+    } else {
+      cancelBtnRef.current?.focus();
+    }
+  }, [open]);
 
+  // Lắng nghe phím Escape bằng ref ổn định để không bao giờ giật focus khi người dùng đang gõ
+  useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !loading) {
-        onCancel();
+      if (event.key === 'Escape' && !loadingRef.current) {
+        onCancelRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, loading, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -66,6 +84,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       }}
     >
       <div
+        ref={dialogRef}
         className="vdr-modal-enter w-full max-w-md rounded-[22px] border border-white/90 bg-white/95 p-6 backdrop-blur-xl"
         style={{ boxShadow: 'var(--vdr-shadow-floating)' }}
       >
