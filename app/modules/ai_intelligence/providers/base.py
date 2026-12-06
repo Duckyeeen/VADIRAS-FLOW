@@ -9,6 +9,7 @@ from typing import Any, Generic, Protocol, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from app.core.errors import AppError
+from app.modules.requests.intake import sanitize_text_output
 
 TModel = TypeVar("TModel", bound=BaseModel)
 
@@ -95,6 +96,24 @@ class LLMProvider(Protocol):
         """Gọi mô hình AI và kiểm tra chặt chẽ kết quả theo khuôn mẫu Pydantic."""
 
 
+def _sanitize_ai_value(value: Any) -> Any:
+    """Làm sạch đệ quy toàn bộ chuỗi đầu ra từ AI nhằm ngăn rò rỉ PII hoặc khóa bí mật."""
+    if isinstance(value, str):
+        return sanitize_text_output(value)
+    if isinstance(value, list):
+        return [_sanitize_ai_value(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _sanitize_ai_value(v) for k, v in value.items()}
+    return value
+
+
+def _sanitize_parsed_model(parsed: TModel) -> TModel:
+    """Áp bộ lọc làm sạch lên toàn bộ trường văn bản của kết quả Pydantic đã kiểm tra."""
+    raw = parsed.model_dump()
+    cleaned = _sanitize_ai_value(raw)
+    return type(parsed).model_validate(cleaned)
+
+
 async def run_structured_with_bounded_repair(
     provider: LLMProvider,
     *,
@@ -121,11 +140,15 @@ async def run_structured_with_bounded_repair(
     repair_hint: str | None = None
     last_error = ""
 
+    schema_payload = output_model.model_json_schema()
+    enriched_context = dict(user_context)
+    enriched_context.setdefault("_target_json_schema", schema_payload)
+
     for attempt in range(max_repair_attempts + 1):
         raw_response = await provider.generate_raw_json(
             role_code=role_code,
             system_prompt=system_prompt,
-            user_context=user_context,
+            user_context=enriched_context,
             schema_name=output_model.__name__,
             repair_hint=repair_hint,
         )
@@ -135,7 +158,7 @@ async def run_structured_with_bounded_repair(
         cost_source = raw_response.usage.cost_source
 
         try:
-            parsed = output_model.model_validate_json(raw_response.raw_text)
+            parsed = _sanitize_parsed_model(output_model.model_validate_json(raw_response.raw_text))
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
             return LLMCallResult(
                 parsed=parsed,

@@ -44,12 +44,16 @@ class SwarmSupervisor:
         max_concurrent: int = 4,
         max_review_rounds: int = 2,
         max_repair_attempts: int = 2,
+        max_total_llm_calls: int = 24,
+        max_total_cost_usd: float = 2.0,
     ) -> None:
         self._provider = provider
         self._prompts = prompt_registry
         self._max_concurrent = max(1, max_concurrent)
         self._max_review_rounds = max(1, max_review_rounds)
         self._max_repair_attempts = max(0, max_repair_attempts)
+        self._max_total_llm_calls = max(1, max_total_llm_calls)
+        self._max_total_cost_usd = max(0.0, max_total_cost_usd)
 
     async def run_analysis(self, *, context_snapshot: dict[str, Any]) -> SwarmAnalysisResult:
         """Điều phối trọn vẹn một phiên phân tích cho yêu cầu công việc từ bản chụp dữ liệu sạch.
@@ -120,8 +124,18 @@ class SwarmSupervisor:
         )
         rounds_executed = 0
         critic_feedback: list[str] = []
+        total_calls_used = len(agent_logs)
+        total_cost_used = sum(item.cost_usd for item in agent_logs)
 
         for round_num in range(1, self._max_review_rounds + 1):
+            if total_calls_used >= self._max_total_llm_calls or total_cost_used > self._max_total_cost_usd:
+                latest_critic = CriticReview(
+                    approved=False,
+                    blocking_issues=["Vượt ngưỡng ngân sách hoặc số lượt gọi AI tối đa trong một phiên phân tích."],
+                    decision_summary="Dừng phiên AI theo cơ chế giới hạn ngân sách.",
+                    confidence=0.0,
+                )
+                break
             rounds_executed = round_num
             planner_ctx = {
                 **snapshot,
@@ -136,6 +150,8 @@ class SwarmSupervisor:
                 output_model=PlannerProposalOutput,
                 max_repair_attempts=self._max_repair_attempts,
             )
+            total_calls_used += 1 + planner_res.repair_attempts
+            total_cost_used += planner_res.usage.cost_usd
             latest_proposals = planner_res.parsed.proposals
             agent_logs.append(
                 AgentExecutionLog(
@@ -169,6 +185,8 @@ class SwarmSupervisor:
                 output_model=CriticReview,
                 max_repair_attempts=self._max_repair_attempts,
             )
+            total_calls_used += 1 + critic_res.repair_attempts
+            total_cost_used += critic_res.usage.cost_usd
             latest_critic = critic_res.parsed
             agent_logs.append(
                 AgentExecutionLog(

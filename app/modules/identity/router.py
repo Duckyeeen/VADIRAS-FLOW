@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.db.session import get_db_session
 
 from . import service
@@ -39,10 +40,16 @@ router = APIRouter(prefix="/api/v1", tags=["Định danh & Tổ chức"])
 @router.post("/auth/login", response_model=TokenResponse, summary="Đăng nhập lấy thẻ JWT")
 async def login(
     payload: LoginRequest,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
     """Kiểm tra email hoặc mã nhân sự + mật khẩu và cấp cặp thẻ truy cập/làm mới cho người dùng hợp lệ."""
+    enforce_auth_rate_limit(
+        request,
+        bucket="enterprise_login",
+        identifier=payload.email or payload.login_code or "",
+    )
     return await service.login_user(
         session,
         email=payload.email,
@@ -137,10 +144,12 @@ async def list_users(
 )
 async def register_account(
     payload: AccountRegisterIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> GenericAcceptedOut:
     """Tạo tài khoản `User` độc lập và gửi email xác minh (không tiết lộ email đã tồn tại)."""
+    enforce_auth_rate_limit(request, bucket="account_register", identifier=str(payload.email))
     return await service.register_account_user(
         session,
         full_name=payload.full_name,
@@ -157,10 +166,12 @@ async def register_account(
 )
 async def login_account(
     payload: AccountLoginIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
     """Đăng nhập bằng email/mật khẩu để nhận thẻ `scope='user'` phục vụ xác minh và Customer Project."""
+    enforce_auth_rate_limit(request, bucket="account_login", identifier=str(payload.email))
     return await service.login_account_user(
         session,
         email=str(payload.email),
@@ -235,9 +246,11 @@ async def send_email_verification(
 )
 async def verify_email(
     payload: VerifyEmailIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> EmailVerificationStatusOut:
     """Xác minh địa chỉ email bằng token một lần còn hạn."""
+    enforce_auth_rate_limit(request, bucket="email_verify", identifier="verify")
     return await service.verify_email_by_token(session, raw_token=payload.token)
 
 
@@ -270,10 +283,12 @@ async def change_email(
 )
 async def request_password_reset(
     payload: PasswordResetRequestIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> GenericAcceptedOut:
     """Gửi hướng dẫn đặt lại mật khẩu (phản hồi trung tính tránh dò email)."""
+    enforce_auth_rate_limit(request, bucket="password_reset_req", identifier=str(payload.email))
     return await service.request_password_reset(
         session,
         email=str(payload.email),
@@ -288,9 +303,11 @@ async def request_password_reset(
 )
 async def confirm_password_reset(
     payload: PasswordResetConfirmIn,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> GenericAcceptedOut:
     """Đặt mật khẩu mới bằng token một lần và thu hồi toàn bộ phiên cũ."""
+    enforce_auth_rate_limit(request, bucket="password_reset_confirm", identifier="confirm")
     return await service.confirm_password_reset(
         session,
         raw_token=payload.token,

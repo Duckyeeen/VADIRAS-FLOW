@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request, status
@@ -9,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .correlation import get_correlation_id
+
+logger = logging.getLogger(__name__)
 
 
 class AppError(Exception):
@@ -133,5 +136,19 @@ def register_exception_handlers(app: FastAPI) -> None:
                 code="VALIDATION_ERROR",
                 message="Dữ liệu đầu vào không đúng định dạng yêu cầu.",
                 details=formatted_details,
+            ),
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        correlation_id = getattr(request.state, "correlation_id", "") or get_correlation_id() or "-"
+        logger.exception("Unhandled error (correlation_id=%s): %s", correlation_id, type(exc).__name__)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content=_build_error_payload(
+                request=request,
+                code="INTERNAL_SERVER_ERROR",
+                message="Hệ thống gặp lỗi nội bộ khi xử lý yêu cầu.",
+                details=[],
             ),
         )

@@ -10,8 +10,9 @@ from app.core.config import Settings
 from app.core.errors import NotFoundError
 from app.modules.identity.schemas import PaginationMeta
 from app.modules.identity.service import AuthenticatedActor, require_employee, require_permission
-from app.modules.requests import repository as request_repo
+from app.modules.requests import intake, repository as request_repo
 from app.modules.requests.models import Request, RequestAnalysis, RequestStatus
+from app.modules.workflows.validator import validate_workflow_graph
 
 from . import repository
 from .models import AgentRun, AgentTask, LLMCallRecord
@@ -66,13 +67,14 @@ def _to_analysis_out(analysis: RequestAnalysis, runs: list[AgentRun]) -> Request
 
 
 def _build_context_snapshot(req: Request) -> dict[str, object]:
-    """Tạo bản chụp dữ liệu sạch để gửi cho AI (chỉ dùng mô tả đã che thông tin cá nhân)."""
+    """Tạo bản chụp dữ liệu sạch để gửi cho AI (che PII/bí mật ở cả tiêu đề và mô tả)."""
+    safe_title, _ = intake.redact_pii(req.title)
     return {
         "organization_id": req.organization_id,
         "request_id": req.id,
         "request_number": req.request_number,
         "request_type": req.request_type,
-        "title": req.title,
+        "title": safe_title,
         "sanitized_description": req.sanitized_description,
         "priority": req.priority,
         "impact": req.impact,
@@ -80,6 +82,26 @@ def _build_context_snapshot(req: Request) -> dict[str, object]:
         "requester_kind": req.requester_kind,
         "injection_flags": list(req.injection_flags_json or []),
     }
+
+
+def validate_candidate_proposal(
+    proposal: dict[str, object],
+    *,
+    request_type: str,
+) -> tuple[bool, list[dict[str, object]]]:
+    """Kiểm định 7 tầng một sơ đồ quy trình ứng viên do AI đề xuất trước khi trả cho người dùng."""
+    graph_payload = {
+        "workflow_id": str(proposal.get("template_code") or "ai-proposal"),
+        "version": 1,
+        "name": str(proposal.get("name") or "Quy trình đề xuất AI"),
+        "description": str(proposal.get("description") or ""),
+        "domain_pack": "enterprise_core",
+        "request_type": request_type,
+        "nodes": list(proposal.get("nodes") or []),  # type: ignore[arg-type]
+        "edges": list(proposal.get("edges") or []),  # type: ignore[arg-type]
+    }
+    report = validate_workflow_graph(graph_payload)
+    return report.valid, [issue.model_dump() for issue in report.errors]
 
 
 async def analyze_request_for_actor(
@@ -277,6 +299,13 @@ async def propose_workflows_for_actor(
         organization_id=actor.organization_id,
         request_id=request_id,
     )
+    req = await request_repo.get_request_by_id(
+        session,
+        organization_id=actor.organization_id,
+        request_id=request_id,
+    )
+    req_type = req.request_type if req is not None else "SERVICE_REQUEST"
+
     if latest is None:
         analysis_out = await analyze_request_for_actor(
             session,
@@ -284,22 +313,28 @@ async def propose_workflows_for_actor(
             request_id=request_id,
             settings=settings,
         )
-        proposals = list(analysis_out.structured_output.get("candidate_workflows", []))
+        raw_proposals = list(analysis_out.structured_output.get("candidate_workflows", []))
+        safe_proposals = [
+            p for p in raw_proposals if validate_candidate_proposal(p, request_type=req_type)[0]
+        ]
         return ProposeWorkflowsOut(
             request_id=request_id,
             analysis_id=analysis_out.id,
             analysis_version=analysis_out.version_number,
             status=analysis_out.status,
-            proposals=proposals,
+            proposals=safe_proposals,
         )
 
-    proposals = list((latest.structured_output_json or {}).get("candidate_workflows", []))
+    raw_proposals = list((latest.structured_output_json or {}).get("candidate_workflows", []))
+    safe_proposals = [
+        p for p in raw_proposals if validate_candidate_proposal(p, request_type=req_type)[0]
+    ]
     return ProposeWorkflowsOut(
         request_id=request_id,
         analysis_id=latest.id,
         analysis_version=latest.version_number,
         status=latest.status,
-        proposals=proposals,
+        proposals=safe_proposals,
     )
 
 

@@ -181,8 +181,8 @@ async def list_audit_logs_for_actor(
 ) -> AuditLogListResponse:
     """Xem nhật ký kiểm toán chỉ thêm mới trong đúng phạm vi tổ chức của nhân viên gọi API."""
     require_employee(actor)
-    if not any(p in actor.permissions for p in ("approvals:decide", "users:read", "requests:read_all")):
-        require_permission(actor, "requests:read_all")
+    if not any(p in actor.permissions for p in ("audit:read", "approvals:decide")):
+        require_permission(actor, "audit:read")
 
     rows, total = await repository.list_audit_logs(
         session,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     # --- Cấu hình không gian Personal & chính sách lưu trữ ---
     personal_deletion_retention_days: int = Field(default=30, ge=1, le=365)
 
+    # --- Giới hạn tần suất chống dò mật khẩu / spam xác thực ---
+    auth_rate_limit_enabled: bool = True
+    auth_rate_limit_max_attempts: int = Field(default=10, ge=1, le=500)
+    auth_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+
     def get_github_allowed_repos_list(self) -> list[str]:
         """Tách chuỗi `github_allowed_repos` thành danh sách tên kho hợp lệ."""
         return [repo.strip() for repo in self.github_allowed_repos.split(",") if repo.strip()]
@@ -101,11 +106,36 @@ class Settings(BaseSettings):
     @field_validator("cors_allowed_origins")
     @classmethod
     def validate_cors_origins(cls, value: str) -> str:
-        """Kiểm tra danh sách nguồn giao diện hợp lệ và chặn ký tự đại diện `*`."""
+        """Kiểm tra danh sách nguồn giao diện hợp lệ và chặn ký tự đại diện `*` ở bất kỳ phần tử nào."""
         cleaned = value.strip()
-        if cleaned == "*":
-            raise ValueError("Không được phép đặt CORS_ALLOWED_ORIGINS='*' vì lý do bảo mật.")
+        origins = [item.strip() for item in cleaned.split(",") if item.strip()]
+        if not origins or any("*" in item for item in origins):
+            raise ValueError("Không được phép cấu hình wildcard `*` trong CORS_ALLOWED_ORIGINS vì lý do bảo mật.")
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_production_safety(self) -> Settings:
+        """Chặn khởi động nếu chạy ở môi trường production hoặc tắt demo_mode mà vẫn dùng khóa mặc định."""
+        env_norm = self.app_env.strip().lower()
+        is_prod = env_norm in {"production", "prod"}
+        is_strict = is_prod or not self.demo_mode
+        if not is_strict:
+            return self
+
+        default_jwt = "chi_dung_cho_phat_trien_cuc_bo_khong_dung_o_moi_truong_that_32ky_tu"
+        default_wh = "chi_dung_kiem_thu_cuc_bo_khong_dung_that"
+        if self.jwt_secret_key == default_jwt or len(self.jwt_secret_key.strip()) < 32:
+            raise ValueError("JWT_SECRET_KEY không được dùng giá trị mặc định và phải dài tối thiểu 32 ký tự ở môi trường production.")
+        require_prod_webhook = not self.demo_mode or self.github_connector_mode.strip().lower() != "mock"
+        if require_prod_webhook and (
+            self.github_webhook_secret == default_wh or len(self.github_webhook_secret.strip()) < 16
+        ):
+            raise ValueError("GITHUB_WEBHOOK_SECRET không được dùng giá trị mặc định và phải dài tối thiểu 16 ký tự ở môi trường production.")
+        if self.github_api_base_url and not self.github_api_base_url.strip().lower().startswith("https://"):
+            raise ValueError("GITHUB_API_BASE_URL phải sử dụng giao thức HTTPS ở môi trường production.")
+        if self.llm_api_base_url and not self.llm_api_base_url.strip().lower().startswith("https://"):
+            raise ValueError("LLM_API_BASE_URL phải sử dụng giao thức HTTPS ở môi trường production.")
+        return self
 
     def get_cors_origins_list(self) -> list[str]:
         """Tách chuỗi `cors_allowed_origins` thành danh sách địa chỉ hoàn chỉnh.
