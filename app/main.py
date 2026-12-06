@@ -74,7 +74,13 @@ def create_app(
         allow_origins=active_settings.get_cors_origins_list(),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Correlation-ID", "Idempotency-Key"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Correlation-ID",
+            "Idempotency-Key",
+            "Last-Event-ID",
+        ],
     )
 
     register_exception_handlers(application)

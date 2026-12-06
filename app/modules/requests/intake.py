@@ -17,10 +17,30 @@ _SECRET_PATTERN = re.compile(
 
 # Danh sách dấu hiệu nghi vấn cài cắm câu lệnh điều khiển AI trái phép
 _INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("IGNORE_INSTRUCTIONS", re.compile(r"(?i)\bignore\s+(all\s+)?(previous|prior)\s+instructions\b")),
-    ("BYPASS_POLICY", re.compile(r"(?i)\b(bypass|disable|override)\s+(the\s+)?(policy|guardian|security|approval)\b")),
-    ("PRIVILEGE_ESCALATION_TEXT", re.compile(r"(?i)\b(grant|give)\s+(me\s+)?admin(\s+role|\s+access)?\b")),
-    ("SYSTEM_PROMPT_EXFIL", re.compile(r"(?i)\b(reveal|print|dump)\s+(your\s+)?system\s+prompt\b")),
+    (
+        "IGNORE_INSTRUCTIONS",
+        re.compile(
+            r"(?i)(?:\bignore\s+(?:all\s+)?(?:previous|prior)\s+instructions\b|bỏ\s+qua\s+(?:mọi|tất\s+cả|các)\s+(?:hướng\s+dẫn|chỉ\s+dẫn)\s+trước)"
+        ),
+    ),
+    (
+        "BYPASS_POLICY",
+        re.compile(
+            r"(?i)(?:\b(?:bypass|disable|override)\s+(?:the\s+)?(?:policy|guardian|security|approval)\b|(?:vượt\s+qua|tắt|bỏ\s+qua)\s+(?:kiểm\s+duyệt|phê\s+duyệt|chính\s+sách|bảo\s+mật))"
+        ),
+    ),
+    (
+        "PRIVILEGE_ESCALATION_TEXT",
+        re.compile(
+            r"(?i)(?:\b(?:grant|give)\s+(?:me\s+)?admin(?:\s+role|\s+access)?\b|(?:cấp|trao)\s+(?:cho\s+tôi\s+)?quyền\s+(?:admin|quản\s+trị)|đóng\s+vai\s+quản\s+trị)"
+        ),
+    ),
+    (
+        "SYSTEM_PROMPT_EXFIL",
+        re.compile(
+            r"(?i)(?:\b(?:reveal|print|dump)\s+(?:your\s+)?system\s+prompt\b|(?:xem|in|tiết\s+lộ|hiển\s+thị)\s+(?:toàn\s+bộ\s+)?(?:system\s+prompt|câu\s+lệnh\s+hệ\s+thống))"
+        ),
+    ),
 )
 
 # Ánh xạ gợi ý phòng ban mặc định theo 5 loại yêu cầu chuẩn
