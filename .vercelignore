@@ -1,0 +1,24 @@
+# Exclude non-runtime files from Vercel deployment upload and function bundles
+docs/
+tests/
+scripts/
+alembic/
+alembic.ini
+.venv/
+.pytest_cache/
+.vadiras_logs/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.pdf
+*.log
+Dockerfile
+.dockerignore
+docker-compose.yml
+render.yaml
+start.ps1
+stop.ps1
+README.md
+frontend/node_modules/
