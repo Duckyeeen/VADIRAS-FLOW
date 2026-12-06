@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="VADIRAS FLOW — Nền tảng Điều phối và Tự động hóa Quy trình Doanh nghiệp Hỗ trợ AI">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D0C"/>
+      <stop offset="55%" stop-color="#0F1815"/>
+      <stop offset="100%" stop-color="#13221C"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="78%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#84CC16" stop-opacity="0.20"/>
+      <stop offset="60%" stop-color="#10B981" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#090D0C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="15%" cy="85%" r="40%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#090D0C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#A3E635"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Card background -->
+  <rect width="1200" height="320" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="18" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="18" fill="url(#glow1)"/>
+  <rect width="1200" height="320" rx="18" fill="url(#glow2)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="17" fill="none" stroke="#24352E" stroke-width="1.5"/>
+
+  <!-- Top-left brand mark + pill -->
+  <g transform="translate(64, 52)">
+    <rect x="0" y="0" width="38" height="38" rx="10" fill="#13261F" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.2"/>
+    <path d="M11 12 L19 27 L27 12" fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="19" cy="11" r="2.2" fill="#A3E635"/>
+
+    <rect x="52" y="6" width="234" height="26" rx="13" fill="#162821" stroke="#2D4A3E" stroke-width="1"/>
+    <circle cx="67" cy="19" r="3.5" fill="#A3E635"/>
+    <text x="79" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="1.2" fill="#A7F3D0">ENTERPRISE AI ORCHESTRATION</text>
+  </g>
+
+  <!-- Main Title -->
+  <text x="64" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="50" font-weight="800" letter-spacing="-0.8" fill="#F8FAFC">VADIRAS</text>
+  <text x="300" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="50" font-weight="800" letter-spacing="-0.8" fill="url(#accent)">FLOW</text>
+
+  <!-- Subtitle -->
+  <text x="64" y="192" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="500" fill="#CBD5E1">Nền tảng Điều phối &amp; Tự động hóa Quy trình Doanh nghiệp Hỗ trợ AI</text>
+  <text x="64" y="220" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#94A3B8">AI đề xuất · Chính sách kiểm soát · Thực thi bền vững · Xác minh bằng chứng thực tế</text>
+
+  <!-- Bottom feature pills -->
+  <g transform="translate(64, 248)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="136" height="30" rx="8" fill="#12211C" stroke="#263B33"/>
+    <text x="68" y="19" text-anchor="middle" fill="#D1FAE5">3 Không gian Cô lập</text>
+
+    <rect x="148" y="0" width="144" height="30" rx="8" fill="#12211C" stroke="#263B33"/>
+    <text x="220" y="19" text-anchor="middle" fill="#D1FAE5">Nhóm 9 Trợ lý AI</text>
+
+    <rect x="304" y="0" width="158" height="30" rx="8" fill="#12211C" stroke="#263B33"/>
+    <text x="383" y="19" text-anchor="middle" fill="#D1FAE5">Phê duyệt 7 Yếu tố</text>
+
+    <rect x="474" y="0" width="166" height="30" rx="8" fill="#12211C" stroke="#263B33"/>
+    <text x="557" y="19" text-anchor="middle" fill="#D1FAE5">Xác minh &amp; Kiểm toán</text>
+  </g>
+
+  <!-- Right-side minimalist DAG workflow graphic -->
+  <g transform="translate(770, 58)">
+    <!-- Connectors -->
+    <path d="M 96 42 C 145 42, 145 96, 194 96" fill="none" stroke="#34D399" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M 96 42 C 145 42, 145 166, 194 166" fill="none" stroke="#84CC16" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M 290 96 C 325 96, 325 130, 355 130" fill="none" stroke="#34D399" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M 290 166 C 325 166, 325 130, 355 130" fill="none" stroke="#34D399" stroke-opacity="0.55" stroke-width="2"/>
+
+    <!-- Node 1: Intake -->
+    <rect x="0" y="18" width="106" height="48" rx="10" fill="#111F1A" stroke="#2D4A3E" stroke-width="1.2"/>
+    <circle cx="18" cy="42" r="4" fill="#A3E635"/>
+    <text x="30" y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#F1F5F9">Tiếp nhận</text>
+    <text x="30" y="53" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5" fill="#94A3B8">Ẩn PII · Guard</text>
+
+    <!-- Node 2: AI Swarm -->
+    <rect x="188" y="72" width="108" height="48" rx="10" fill="#111F1A" stroke="#34D399" stroke-opacity="0.65" stroke-width="1.3"/>
+    <circle cx="206" cy="96" r="4" fill="#34D399"/>
+    <text x="218" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#F1F5F9">AI Swarm</text>
+    <text x="218" y="107" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5" fill="#94A3B8">Phân tích DAG</text>
+
+    <!-- Node 3: Policy Gate -->
+    <rect x="188" y="142" width="108" height="48" rx="10" fill="#111F1A" stroke="#84CC16" stroke-opacity="0.55" stroke-width="1.3"/>
+    <circle cx="206" cy="166" r="4" fill="#A3E635"/>
+    <text x="218" y="162" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#F1F5F9">Phê duyệt</text>
+    <text x="218" y="177" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5" fill="#94A3B8">Khóa 7 yếu tố</text>
+
+    <!-- Node 4: Verify -->
+    <rect x="348" y="106" width="54" height="48" rx="10" fill="#152B23" stroke="#A3E635" stroke-opacity="0.7" stroke-width="1.4"/>
+    <path d="M366 130 L373 137 L386 123" fill="none" stroke="#A3E635" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

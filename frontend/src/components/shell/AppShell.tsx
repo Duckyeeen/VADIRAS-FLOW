@@ -390,9 +390,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           {/* Brand Header */}
           <div className="flex h-16 items-center justify-between px-4">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#65734B] text-white">
-                <span className="font-heading text-[15px] font-semibold">V</span>
-              </div>
+              <img
+                src="/vadiras_flow_icon.svg"
+                alt="VADIRAS FLOW"
+                className="h-10 w-10 shrink-0 rounded-xl"
+              />
               <span
                 className={`vdr-sidebar-label truncate font-heading text-[14px] font-semibold tracking-tight text-white ${
                   isExpanded ? 'opacity-100' : 'w-0 opacity-0'
@@ -530,9 +532,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <aside className="vdr-panel-slide relative z-10 flex h-full w-64 flex-col justify-between bg-[#202619] p-4 text-[#A6AD87]">
             <div>
               <div className="flex items-center justify-between pb-4">
-                <span className="font-heading text-sm font-semibold text-white">
-                  VADIRAS FLOW
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src="/vadiras_flow_icon.svg"
+                    alt="VADIRAS FLOW"
+                    className="h-7 w-7 shrink-0 rounded-lg"
+                  />
+                  <span className="font-heading text-sm font-semibold text-white">
+                    VADIRAS FLOW
+                  </span>
+                </div>
                 <button
                   type="button"
                   aria-label="Đóng menu"

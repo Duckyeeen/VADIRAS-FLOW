@@ -87,9 +87,11 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
           transition={{ duration: 0.65, delay: 0.1, ease: EDITORIAL_EASE }}
           className="flex items-center gap-3.5"
         >
-          <span className="liquid-glass-icon flex h-10 w-10 items-center justify-center rounded-xl border-luminous-lime/35">
-            <span className="h-3 w-3 rotate-45 rounded-[2.5px] bg-luminous-lime shadow-[0_0_12px_rgba(213,223,133,0.9)]" />
-          </span>
+          <img
+            src="/vadiras_flow_icon.svg"
+            alt={AUTH_SHOWCASE.brandName}
+            className="h-10 w-10 shrink-0 rounded-xl shadow-[0_0_18px_-2px_rgba(213,223,133,0.4)]"
+          />
           <div>
             <div className="font-display text-[15px] font-medium tracking-[0.04em] text-pure-white">
               {AUTH_SHOWCASE.brandName}
