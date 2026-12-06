@@ -53,7 +53,7 @@ Desktop.ini
 .vscode/
 node_modules/
 frontend/dist/
-public/
+/public/
 *.swp
 *.swo
 

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none">
+  <defs>
+    <linearGradient id="bg-lime" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D5DF85" stop-opacity="0.95"/>
+      <stop offset="65%" stop-color="#D5DF85" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#E8C868" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="mark-primary" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2C3227" stop-opacity="0.88"/>
+      <stop offset="55%" stop-color="#171D13" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#171D13" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="mark-secondary" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#434B00" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#171D13" stop-opacity="0.90"/>
+    </linearGradient>
+    <linearGradient id="gloss-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F8FFEE" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#F8FFEE" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#171D13" stop-opacity="0.12"/>
+    </linearGradient>
+    <filter id="logo-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#171D13" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+
+  <!-- Subtle translucent lime-gold backdrop -->
+  <rect x="8" y="8" width="224" height="224" rx="44" fill="url(#bg-lime)" stroke="#171D13" stroke-opacity="0.10" stroke-width="1"/>
+
+  <!-- Minimalist Abstract AI Flow Mark ("Vadiras Flow") -->
+  <g filter="url(#logo-shadow)">
+    <!-- Left primary V-wing / incoming data stream -->
+    <path d="M56 72 C76 72, 90 108, 114 164 C117 171, 123 171, 126 164 L132 150 C112 104, 98 62, 68 62 L52 62 C48 62, 48 72, 56 72 Z"
+          fill="url(#mark-primary)"/>
+
+    <!-- Right ascending flow wave (forms V + abstract F vector) -->
+    <path d="M124 140 C138 106, 154 74, 184 74 L190 74 C194 74, 194 64, 186 64 L176 64 C144 64, 128 96, 114 128 Z"
+          fill="url(#mark-secondary)"/>
+
+    <!-- Minimalist horizontal AI flow bar (F crossbar) -->
+    <path d="M138 112 L176 112 C182 112, 182 122, 174 122 L132 122 Z"
+          fill="url(#mark-primary)"/>
+
+    <!-- Precision AI focal node -->
+    <circle cx="120" cy="176" r="6" fill="#171D13" fill-opacity="0.92"/>
+  </g>
+
+  <!-- Gloss overlay -->
+  <rect x="8" y="8" width="224" height="224" rx="44" fill="url(#gloss-sheen)" pointer-events="none"/>
+</svg>

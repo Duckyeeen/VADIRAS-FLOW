@@ -55,7 +55,7 @@
       "destination": "/api/index.py"
     },
     {
-      "source": "/((?!api/|health/|docs$|redoc$|openapi\\.json$|assets/|images/|videos/|favicon\\.ico|robots\\.txt).*)",
+      "source": "/((?!api/|health/|docs$|redoc$|openapi\\.json$|assets/|images/|videos/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|txt|xml|json|js|css|map|woff2?|mp4)$).*)",
       "destination": "/index.html"
     }
   ]
