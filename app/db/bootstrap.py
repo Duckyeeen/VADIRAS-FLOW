@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.base import Base
+from app.db.mixins import deterministic_uuid_scope
 
 # Nạp trước toàn bộ mô hình bảng giống alembic/env.py để Base.metadata đầy đủ
 import app.modules.ai_intelligence.models  # noqa: F401
@@ -56,7 +57,8 @@ async def ensure_database_initialized(
                     from data.seeds.demo_companies_seed import seed_demo_companies
                     from data.seeds.demo_seed import seed_demo_data
 
-                    await seed_demo_data(session)
-                    await seed_demo_companies(session)
+                    with deterministic_uuid_scope():
+                        await seed_demo_data(session)
+                        await seed_demo_companies(session)
 
         _initialized_urls.add(settings.database_url)

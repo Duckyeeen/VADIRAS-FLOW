@@ -154,3 +154,47 @@ async def test_vercel_fullstack_api_lifecycle(
             )
             assert personal_login.status_code == 200
             assert personal_login.json().get("access_token")
+
+
+@pytest.mark.asyncio
+async def test_vercel_cross_instance_jwt_consistency(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """JWT cấp từ serverless instance A phải hợp lệ trên instance B (chung deterministic demo UUID)."""
+    monkeypatch.setenv("VERCEL", "1")
+    settings_a = Settings(
+        _env_file=None,
+        database_url=f"sqlite+aiosqlite:///{(tmp_path / 'instance_a.db').as_posix()}",
+    )
+    settings_b = Settings(
+        _env_file=None,
+        database_url=f"sqlite+aiosqlite:///{(tmp_path / 'instance_b.db').as_posix()}",
+    )
+    app_a = create_app(settings=settings_a)
+    app_b = create_app(settings=settings_b)
+
+    async with app_a.router.lifespan_context(app_a), app_b.router.lifespan_context(app_b):
+        async with (
+            AsyncClient(transport=ASGITransport(app=app_a), base_url="http://inst-a") as client_a,
+            AsyncClient(transport=ASGITransport(app=app_b), base_url="http://inst-b") as client_b,
+        ):
+            login = await client_a.post(
+                "/api/v1/auth/login",
+                json={"login_code": "SVT-M-0001", "password": "VadirasDemo#2026"},
+            )
+            assert login.status_code == 200
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            for path in (
+                "/api/v1/auth/contexts",
+                "/api/v1/requests",
+                "/api/v1/workflows",
+                "/api/v1/metrics/overview",
+                "/api/v1/agents",
+                "/api/v1/departments",
+                "/api/v1/tasks",
+                "/api/v1/approvals",
+            ):
+                res = await client_b.get(path, headers=headers)
+                assert res.status_code == 200, f"{path} failed on instance B: {res.status_code} {res.text}"
