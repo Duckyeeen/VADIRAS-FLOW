@@ -52,6 +52,8 @@ async def start_workflow_run(
         payload=payload,
         gateway=gateway,
         header_idempotency_key=idempotency_key,
+        session_factory=getattr(request.app.state, "session_factory", None),
+        connector=getattr(request.app.state, "github_connector", None),
     )
 
 

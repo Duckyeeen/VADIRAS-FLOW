@@ -201,6 +201,8 @@ def _to_message_out(
             usr = identity_lookup.users_by_id.get(message.author_user_id)
             if usr is not None:
                 author_name = usr.full_name
+                if message.visibility == VisibilityLevel.CUSTOMER_VISIBLE.value:
+                    author_department_name = "Khách hàng dự án"
 
     return RequestMessageOut(
         id=message.id,
@@ -326,8 +328,10 @@ def serialize_request_for_actor(
             req_user = identity_lookup.users_by_id.get(lookup_uid) if lookup_uid else None
             if req_user is not None:
                 requester_name = req_user.full_name
-            if req.requester_kind == "CUSTOMER":
+            if req.requester_kind in {"CUSTOMER", UserKind.CUSTOMER_CONTACT.value} or req.requester_project_member_id:
                 requester_department_name = "Khách hàng dự án"
+                if requester_login_code is None and req_user is not None:
+                    requester_login_code = req_user.email
 
     source_tasks = tasks if tasks is not None else list(req.human_tasks)
     return RequestInternalOut(

@@ -6,6 +6,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 
 from .base import LLMProvider
+from .gemini import GeminiProvider
 from .mock_provider import MockLLMProvider
 from .openai_compat import OpenAICompatProvider
 
@@ -15,6 +16,22 @@ def build_llm_provider(settings: Settings) -> LLMProvider:
     provider_kind = settings.llm_provider.strip().lower()
     if provider_kind == "mock":
         return MockLLMProvider(model_name=settings.llm_model or "mock-default")
+    if provider_kind in {"gemini", "google", "google_gemini"}:
+        api_key = (
+            settings.google_api_key
+            or settings.gemini_api_key
+            or settings.llm_api_key
+        )
+        model_name = (
+            settings.gemini_model
+            if settings.llm_model in {"", "mock-default"}
+            else settings.llm_model
+        )
+        return GeminiProvider(
+            api_key=api_key,
+            model_name=model_name or "gemini-2.5-flash",
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
     if provider_kind == "openai_compat":
         return OpenAICompatProvider(
             base_url=settings.llm_api_base_url,

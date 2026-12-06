@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     temporal_address: str = "localhost:7233"
     temporal_namespace: str = "default"
     temporal_task_queue: str = "vadiras-flow-main"
+    temporal_local_fallback_enabled: bool = False
 
     # --- Cấu hình thẻ đăng nhập JWT ---
     jwt_secret_key: str = "chi_dung_cho_phat_trien_cuc_bo_khong_dung_o_moi_truong_that_32ky_tu"
@@ -54,11 +55,14 @@ class Settings(BaseSettings):
     jwt_issuer: str = "vadiras-flow"
     jwt_audience: str = "vadiras-flow-api"
 
-    # --- Cấu hình nhà cung cấp AI (mặc định dùng bộ giả lập, không gắn cứng một hãng) ---
+    # --- Cấu hình nhà cung cấp AI (mặc định dùng bộ giả lập, hỗ trợ Gemini / OpenAI-compat) ---
     llm_provider: str = "mock"
     llm_model: str = "mock-default"
     llm_api_base_url: str = ""
     llm_api_key: str = ""
+    google_api_key: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
     llm_timeout_seconds: int = Field(default=30, ge=1, le=300)
     llm_max_repair_attempts: int = Field(default=2, ge=0, le=5)
 

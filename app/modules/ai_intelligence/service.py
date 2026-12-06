@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import NotFoundError
+from app.modules.identity.models import Department
 from app.modules.identity.schemas import PaginationMeta
 from app.modules.identity.service import AuthenticatedActor, require_employee, require_permission
 from app.modules.requests import repository as request_repo
@@ -65,7 +67,12 @@ def _to_analysis_out(analysis: RequestAnalysis, runs: list[AgentRun]) -> Request
     )
 
 
-def _build_context_snapshot(req: Request) -> dict[str, object]:
+def _build_context_snapshot(
+    req: Request,
+    *,
+    available_departments: list[dict[str, str]] | None = None,
+    current_department_code: str | None = None,
+) -> dict[str, object]:
     """Tạo bản chụp dữ liệu sạch để gửi cho AI (chỉ dùng mô tả đã che thông tin cá nhân)."""
     return {
         "organization_id": req.organization_id,
@@ -78,6 +85,8 @@ def _build_context_snapshot(req: Request) -> dict[str, object]:
         "impact": req.impact,
         "urgency": req.urgency,
         "requester_kind": req.requester_kind,
+        "current_department_code": current_department_code,
+        "available_departments": list(available_departments or []),
         "injection_flags": list(req.injection_flags_json or []),
     }
 
@@ -113,6 +122,21 @@ async def analyze_request_for_actor(
     if req is None:
         raise NotFoundError("Không tìm thấy yêu cầu cần phân tích.", code="REQUEST_NOT_FOUND")
 
+    org_depts = list(
+        (
+            await session.execute(
+                sa.select(Department).where(Department.organization_id == actor.organization_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    available_departments = [{"code": d.code, "name": d.name} for d in org_depts]
+    current_department_code = next(
+        (d.code for d in org_depts if req.department_id and d.id == req.department_id),
+        None,
+    )
+
     provider = provider_override or build_llm_provider(settings)
     prompt_registry = PromptRegistry()
     supervisor = SwarmSupervisor(
@@ -122,7 +146,13 @@ async def analyze_request_for_actor(
         max_review_rounds=settings.swarm_max_rounds,
         max_repair_attempts=settings.llm_max_repair_attempts,
     )
-    swarm_result = await supervisor.run_analysis(context_snapshot=_build_context_snapshot(req))
+    swarm_result = await supervisor.run_analysis(
+        context_snapshot=_build_context_snapshot(
+            req,
+            available_departments=available_departments,
+            current_department_code=current_department_code,
+        )
+    )
 
     next_version = await repository.get_next_analysis_version(
         session,

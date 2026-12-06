@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
   GitBranch,
   Loader2,
@@ -493,10 +494,26 @@ export const RequestsScreen: React.FC = () => {
               </div>
 
               {/* Intake Security Guard Strip */}
-              <div className="flex items-center gap-2 rounded-xl border border-[#D3DEC2] bg-[#F2F4EC] px-3.5 py-2.5 text-[12px] text-[#44522D]">
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-                Kiểm tra đầu vào đạt · Đã lọc PII tự động.
-              </div>
+              {selected.injection_flags && selected.injection_flags.length > 0 ? (
+                <div className="flex items-start gap-2 rounded-xl border border-[#E5B8B4] bg-[#FCEEEC] px-3.5 py-2.5 text-[12px] text-[#8F2D27]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B83B33]" />
+                  <div>
+                    <p className="font-semibold">
+                      Cảnh báo an toàn đầu vào ({selected.injection_flags.length} dấu hiệu bất thường)
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-[#7A2A25]">
+                      Phát hiện dấu hiệu can thiệp câu lệnh AI. Hệ thống đã khóa thực thi tự động và yêu cầu phê duyệt thủ công.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 rounded-xl border border-[#D3DEC2] bg-[#F2F4EC] px-3.5 py-2.5 text-[12px] text-[#44522D]">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  {selected.pii_flags && selected.pii_flags.length > 0
+                    ? 'Kiểm tra đầu vào đạt · Đã tự động ẩn thông tin cá nhân nhạy cảm.'
+                    : 'Kiểm tra đầu vào đạt · Không phát hiện dấu hiệu bất thường.'}
+                </div>
+              )}
 
               {/* Real AI & Orchestration Actions */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -541,15 +558,22 @@ export const RequestsScreen: React.FC = () => {
                     activeAnalysis.recommendation ||
                     structured.summary
                 );
-                const summaryText = sanitizeAnalysisSummary(rawSummary);
+                const summaryText = sanitizeAnalysisSummary(rawSummary, structured);
                 const confRaw = Number(activeAnalysis.confidence_score);
                 const confPct = Number.isFinite(confRaw)
                   ? Math.round(confRaw <= 1 ? confRaw * 100 : confRaw)
                   : null;
-                const aiDept = asStr(structured.department_code || structured.suggested_department);
-                const aiPriority = asStr(structured.priority);
+                const aiDept = asStr(
+                  structured.recommended_department ||
+                    structured.department_code ||
+                    structured.suggested_department
+                );
+                const aiPriority = asStr(structured.recommended_priority || structured.priority);
                 const aiRisk = asStr(structured.risk_level);
-                const aiReqType = asStr(structured.request_type);
+                const aiReqType = asStr(structured.recommended_request_type || structured.request_type);
+                const hardBlockers = Array.isArray(structured.hard_blockers)
+                  ? structured.hard_blockers.map((b) => asStr(b)).filter(Boolean)
+                  : [];
                 const agentRuns = Array.isArray(activeAnalysis.agent_runs)
                   ? activeAnalysis.agent_runs
                   : [];
@@ -568,6 +592,16 @@ export const RequestsScreen: React.FC = () => {
                     </div>
                     {summaryText ? (
                       <p className="leading-relaxed text-[#20251D]">{summaryText}</p>
+                    ) : null}
+                    {hardBlockers.length > 0 ? (
+                      <div className="rounded-lg border border-[#E5B8B4] bg-[#FCEEEC] px-3 py-2 text-[11.5px] text-[#8F2D27]">
+                        <p className="font-semibold">Rào chắn kiểm duyệt bắt buộc</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                          {hardBlockers.map((blocker, idx) => (
+                            <li key={idx}>{blocker}</li>
+                          ))}
+                        </ul>
+                      </div>
                     ) : null}
                     <div className="grid grid-cols-2 gap-2">
                       {aiReqType ? (
@@ -603,7 +637,9 @@ export const RequestsScreen: React.FC = () => {
                         <div className="flex flex-wrap gap-1.5">
                           {agentRuns.map((runItem, idx) => {
                             const runObj = asRec(runItem);
-                            const roleName = humanizeAgentRole(asStr(runObj.agent_role || runObj.role, `Trợ lý ${idx + 1}`));
+                            const roleName = humanizeAgentRole(
+                              asStr(runObj.role_code || runObj.agent_role || runObj.role, `Trợ lý ${idx + 1}`)
+                            );
                             return (
                               <span
                                 key={`${roleName}-${idx}`}

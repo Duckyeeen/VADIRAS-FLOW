@@ -42,6 +42,7 @@ export const AUTH_COPY = {
     },
   },
   labels: {
+    fullName: 'HỌ VÀ TÊN',
     companyCode: 'MÃ CÔNG TY',
     department: 'PHÒNG BAN',
     employeeId: 'MÃ NHÂN VIÊN',
@@ -49,6 +50,7 @@ export const AUTH_COPY = {
     password: 'MẬT KHẨU',
   },
   placeholders: {
+    fullName: 'Nguyễn Minh Quân',
     companyCode: 'VDR',
     employeeId: '0001',
     email: 'minhanh.nguyen@vadiras.io',
@@ -73,6 +75,7 @@ export const AUTH_COPY = {
     termsSuffix: ' của VADIRAS FLOW.',
   },
   errors: {
+    fullNameRequired: 'Vui lòng nhập họ và tên (tối thiểu 2 ký tự).',
     emailRequired: 'Vui lòng nhập địa chỉ email.',
     emailInvalid: 'Địa chỉ email chưa đúng định dạng.',
     passwordRequired: 'Vui lòng nhập mật khẩu.',

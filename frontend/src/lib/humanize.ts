@@ -294,13 +294,35 @@ export function formatPersonDepartment(name?: string, dept?: string): string {
 
 export function sanitizeAnalysisSummary(rawSummary: unknown, structured?: Record<string, unknown>): string {
   const text = String(rawSummary ?? '').trim();
-  // Replace raw enum/technical labels in backend mock summary with natural Vietnamese
-  if (!text || text.includes('| Loại đề xuất:') || text.includes('COMPLETED')) {
-    const reqType = humanizeRequestType(structured?.recommended_request_type);
-    const dept = humanizeDepartment(structured?.recommended_department);
-    const prio = humanizePriority(structured?.recommended_priority);
+  const blockers = Array.isArray(structured?.hard_blockers)
+    ? structured.hard_blockers.map((b) => String(b).trim()).filter(Boolean)
+    : [];
+  const missing = Array.isArray(structured?.missing_information)
+    ? structured.missing_information.map((m) => String(m).trim()).filter(Boolean)
+    : [];
+
+  // Replace raw enum/technical labels in backend mock summary with natural Vietnamese while preserving key details
+  if (!text || text.includes('| Loại đề xuất:') || text.includes('COMPLETED') || text.includes('NO_SAFE_PLAN')) {
+    const reqType = humanizeRequestType(
+      structured?.recommended_request_type ?? structured?.request_type
+    );
+    const dept = humanizeDepartment(
+      structured?.recommended_department ?? structured?.department_code ?? structured?.suggested_department
+    );
+    const prio = humanizePriority(
+      structured?.recommended_priority ?? structured?.priority
+    );
     const risk = humanizeRiskLevel(structured?.risk_level).label;
-    return `AI phân loại đây là ${reqType.toLowerCase()} (mức ${prio.toLowerCase()}), đề xuất chuyển tới ${dept} với trạng thái "${risk}".`;
+    const parts = [
+      `AI phân loại đây là ${reqType.toLowerCase()} (mức ${prio.toLowerCase()}), đề xuất chuyển tới ${dept} với đánh giá "${risk}".`,
+    ];
+    if (blockers.length > 0) {
+      parts.push(`Cảnh báo chặn tự động: ${blockers.join(' ')}`);
+    }
+    if (missing.length > 0) {
+      parts.push(`Cần bổ sung: ${missing.join(' ')}`);
+    }
+    return parts.join(' ');
   }
   return text
     .replace(/INCIDENT/g, 'Sự cố khẩn cấp')

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from temporalio.service import RPCError
 
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import repository
 from .contracts import WorkflowRunInput
+from .local_runner import execute_workflow_run_locally
 from .schemas import (
     ReplanProposalOut,
     ReplanWorkflowRunIn,
@@ -164,6 +165,8 @@ async def start_workflow_run_for_actor(
     payload: StartWorkflowRunIn,
     gateway: TemporalRuntimeGateway,
     header_idempotency_key: str | None = None,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+    connector: Any | None = None,
 ) -> WorkflowRunOut:
     """Khởi phát một lượt chạy từ phiên bản quy trình đã `PUBLISHED` kèm khóa chống trùng lặp."""
     require_employee(actor)
@@ -234,20 +237,19 @@ async def start_workflow_run_for_actor(
     graph_limits = dict((version.graph_json or {}).get("limits") or {})
     max_parallelism = min(int(graph_limits.get("max_parallelism", 4)), 4)
 
-    temporal_run_id = await gateway.start_workflow(
-        WorkflowRunInput(
-            organization_id=actor.organization_id,
-            workflow_run_id=run.id,
-            request_id=req.id,
-            workflow_version_id=version.id,
-            workflow_content_hash=version.content_hash,
-            graph_json=dict(version.graph_json or {}),
-            trigger_input=trigger_data,
-            started_by_user_id=actor.user_id,
-            started_by_membership_id=actor.membership_id,
-            max_parallelism=max_parallelism,
-        )
+    run_input = WorkflowRunInput(
+        organization_id=actor.organization_id,
+        workflow_run_id=run.id,
+        request_id=req.id,
+        workflow_version_id=version.id,
+        workflow_content_hash=version.content_hash,
+        graph_json=dict(version.graph_json or {}),
+        trigger_input=trigger_data,
+        started_by_user_id=actor.user_id,
+        started_by_membership_id=actor.membership_id,
+        max_parallelism=max_parallelism,
     )
+    temporal_run_id = await gateway.start_workflow(run_input)
     run.temporal_run_id = temporal_run_id
     await record_audit_log(
         session,
@@ -274,6 +276,19 @@ async def start_workflow_run_for_actor(
         payload={"workflow_version_id": version.id, "status": run.status},
     )
     await session.commit()
+
+    if (
+        gateway.settings.temporal_local_fallback_enabled
+        and temporal_run_id
+        and temporal_run_id.startswith("local-sim-")
+        and session_factory is not None
+    ):
+        await execute_workflow_run_locally(
+            session_factory=session_factory,
+            inp=run_input,
+            connector=connector,
+        )
+        session.expire_all()
 
     refreshed = await repository.get_run_by_id(
         session, organization_id=actor.organization_id, run_id=run.id

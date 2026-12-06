@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.session import get_db_session
 from app.modules.identity.dependencies import get_current_actor
 from app.modules.identity.service import AuthenticatedActor
 
 from . import service
 from .schemas import (
+    AiGenerateWorkflowIn,
+    AiGenerateWorkflowOut,
     CreateWorkflowIn,
     CreateWorkflowVersionIn,
     NodeRegistryResponse,
@@ -35,6 +38,27 @@ async def get_node_registry(
 ) -> NodeRegistryResponse:
     """Xuất danh sách 12 loại bước chuẩn kèm cấu trúc JSON Schema cấu hình cho React Flow."""
     return service.get_node_registry_for_actor(actor)
+
+
+@router.post(
+    "/workflows/ai-generate",
+    response_model=AiGenerateWorkflowOut,
+    summary="Sinh sơ đồ quy trình tự động bằng AI từ mô tả nghiệp vụ",
+)
+async def ai_generate_workflow(
+    payload: AiGenerateWorkflowIn,
+    request: Request,
+    actor: AuthenticatedActor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_db_session),
+) -> AiGenerateWorkflowOut:
+    """Dùng Trợ lý AI (Gemini / OpenAI / Mock) thiết kế sơ đồ quy trình và chạy kiểm định 7 tầng."""
+    settings = getattr(request.app.state, "settings", None) or get_settings()
+    return await service.generate_workflow_with_ai_for_actor(
+        session,
+        actor=actor,
+        payload=payload,
+        settings=settings,
+    )
 
 
 @router.post(

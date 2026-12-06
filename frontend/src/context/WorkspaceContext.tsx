@@ -229,6 +229,7 @@ function extractItems(raw: unknown): unknown[] {
   if (Array.isArray(obj.data)) return obj.data;
   if (Array.isArray(obj.departments)) return obj.departments;
   if (Array.isArray(obj.agents)) return obj.agents;
+  if (Array.isArray(obj.by_role)) return obj.by_role;
   if (Array.isArray(obj.users)) return obj.users;
   return [];
 }
@@ -390,8 +391,13 @@ function mapRequestItem(
   );
   const requesterDeptCode =
     asString(obj.requester_department_code) || matchedMember?.department_code || undefined;
+  const requesterKind = asString(obj.requester_kind).toUpperCase();
   const requesterDeptName =
-    asString(obj.requester_department_name) || matchedMember?.department_name || undefined;
+    asString(obj.requester_department_name) ||
+    matchedMember?.department_name ||
+    (requesterKind === 'CUSTOMER' || requesterKind === 'CUSTOMER_CONTACT'
+      ? 'Khách hàng dự án'
+      : undefined);
   const requesterCode = asString(
     obj.requester_login_code || obj.requester_code || obj.created_by_code || obj.created_by_id,
     matchedMember?.login_code || '—'
@@ -442,7 +448,9 @@ function mapRequestItem(
     sla_remaining: asString(obj.sla_remaining) || sla.text,
     sla_urgent: Boolean(obj.sla_urgent ?? sla.urgent),
     linked_run_id: asString(obj.linked_run_id || obj.latest_workflow_run_id || obj.workflow_run_id) || undefined,
-    pii_redacted: Boolean(obj.pii_redacted ?? true),
+    pii_redacted: Boolean(obj.pii_redacted ?? asArray(obj.pii_flags).length > 0),
+    pii_flags: asArray(obj.pii_flags).map((f) => asString(f)).filter(Boolean),
+    injection_flags: asArray(obj.injection_flags).map((f) => asString(f)).filter(Boolean),
     messages,
   };
 }

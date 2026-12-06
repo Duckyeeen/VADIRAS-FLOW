@@ -406,6 +406,48 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     ) : null}
                   </AnimatePresence>
 
+                  {/* FULL NAME Field (Personal Registration) */}
+                  <AnimatePresence initial={false}>
+                    {mode === 'register' && isPersonal ? (
+                      <motion.div
+                        key="fullname-field"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.25, ease: EDITORIAL_EASE }}
+                        className="overflow-hidden"
+                      >
+                        <label
+                          htmlFor="auth-full-name"
+                          className={`mb-1.5 block font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] ${
+                            errors.fullName ? 'text-red-400' : 'text-soft-sage'
+                          }`}
+                        >
+                          {AUTH_COPY.labels.fullName}
+                        </label>
+                        <input
+                          id="auth-full-name"
+                          type="text"
+                          autoComplete="name"
+                          value={values.fullName}
+                          onChange={(e) => updateField('fullName', e.target.value)}
+                          placeholder={AUTH_COPY.placeholders.fullName}
+                          className={`w-full rounded-lg border bg-[#0C1009] px-3.5 py-2.5 text-[13.5px] text-pure-white placeholder:text-muted-sage/60 transition-colors focus:outline-none ${
+                            errors.fullName
+                              ? 'border-red-400/70 focus:border-red-400'
+                              : 'border-muted-sage/22 focus:border-luminous-lime/65'
+                          }`}
+                        />
+                        {errors.fullName ? (
+                          <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-red-400">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>{errors.fullName}</span>
+                          </p>
+                        ) : null}
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+
                   {/* EMAIL Field (Always labeled simply "EMAIL" per user requirement) */}
                   <AnimatePresence initial={false}>
                     {requiresEmail ? (

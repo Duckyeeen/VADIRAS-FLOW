@@ -14,6 +14,7 @@ import {
 } from '../data/authData';
 
 export interface AuthFormValues {
+  fullName: string;
   companyCode: string;
   department: string;
   employeeId: string;
@@ -22,6 +23,7 @@ export interface AuthFormValues {
 }
 
 export interface AuthFormErrors {
+  fullName?: string;
   companyCode?: string;
   employeeId?: string;
   email?: string;
@@ -56,6 +58,7 @@ export function useAuthForm(
   const [accountType, setAccountType] = useState<AccountType>('personal');
   const [showPassword, setShowPassword] = useState(false);
   const [values, setValues] = useState<AuthFormValues>({
+    fullName: '',
     companyCode: 'VDR',
     department: AUTH_DEPARTMENTS[0].code,
     employeeId: '0002',
@@ -129,6 +132,12 @@ export function useAuthForm(
       setServerError(null);
       const nextErrors: AuthFormErrors = {};
 
+      if (mode === 'register' && accountType === 'personal') {
+        if (values.fullName.trim().length < 2) {
+          nextErrors.fullName = AUTH_COPY.errors.fullNameRequired;
+        }
+      }
+
       if (accountType === 'business') {
         if (!values.companyCode.trim()) {
           nextErrors.companyCode = AUTH_COPY.errors.companyRequired;
@@ -182,7 +191,13 @@ export function useAuthForm(
       setIsSubmitting(true);
       try {
         if (mode === 'register') {
-          if (accountType === 'business') {
+          if (mode === 'register' && accountType === 'personal') {
+        if (values.fullName.trim().length < 2) {
+          nextErrors.fullName = AUTH_COPY.errors.fullNameRequired;
+        }
+      }
+
+      if (accountType === 'business') {
             setSubmitted({
               mode,
               accountType,
@@ -195,8 +210,12 @@ export function useAuthForm(
             return;
           }
 
+          const resolvedFullName =
+            values.fullName.trim().length >= 2
+              ? values.fullName.trim()
+              : deriveFullNameFromEmail(values.email.trim());
           const res = await registerPersonal({
-            full_name: deriveFullNameFromEmail(values.email.trim()),
+            full_name: resolvedFullName,
             email: values.email.trim(),
             password: values.password,
           });

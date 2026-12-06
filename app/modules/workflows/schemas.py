@@ -86,3 +86,23 @@ class NodeRegistryResponse(ContractModel):
     """Danh mục 12 loại bước chuẩn kèm JSON Schema cấu hình cho bảng vẽ giao diện."""
 
     node_types: list[dict[str, Any]]
+
+
+class AiGenerateWorkflowIn(ContractModel):
+    """Đầu vào yêu cầu Trợ lý AI tạo sơ đồ quy trình từ mô tả nghiệp vụ tự nhiên."""
+
+    prompt: str = Field(min_length=5, max_length=2_000)
+    request_type: str = Field(default="SERVICE_REQUEST", min_length=2, max_length=64)
+    workflow_name: str | None = Field(default=None, max_length=200)
+
+
+class AiGenerateWorkflowOut(ContractModel):
+    """Kết quả sơ đồ quy trình do AI sinh kèm báo cáo kiểm định 7 tầng."""
+
+    name: str
+    description: str
+    request_type: str
+    provider: str
+    model: str
+    graph: dict[str, Any]
+    validation_report: dict[str, Any]

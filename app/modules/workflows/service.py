@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
+from uuid import uuid4
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
+from app.modules.ai_intelligence.prompts.registry import PromptRegistry
+from app.modules.ai_intelligence.providers.factory import build_llm_provider
+from app.modules.ai_intelligence.swarm.schemas import PlannerProposalOutput
+from app.modules.identity.models import Department
 from app.modules.identity.schemas import PaginationMeta
 from app.modules.identity.service import AuthenticatedActor, require_employee, require_permission
 
@@ -15,6 +23,8 @@ from .dsl.schemas import compute_graph_content_hash
 from .models import WorkflowDefinition, WorkflowVersion, WorkflowVersionStatus
 from .registry import default_node_registry
 from .schemas import (
+    AiGenerateWorkflowIn,
+    AiGenerateWorkflowOut,
     CreateWorkflowIn,
     CreateWorkflowVersionIn,
     NodeRegistryResponse,
@@ -319,3 +329,139 @@ async def publish_workflow_version_for_actor(
     await session.commit()
     await session.refresh(version)
     return _to_version_out(version)
+
+
+async def generate_workflow_with_ai_for_actor(
+    session: AsyncSession,
+    *,
+    actor: AuthenticatedActor,
+    payload: AiGenerateWorkflowIn,
+    settings: Settings,
+) -> AiGenerateWorkflowOut:
+    """Dùng nhà cung cấp AI cấu hình sẵn (Gemini / OpenAI / Mock) sinh sơ đồ quy trình hợp lệ."""
+    require_employee(actor)
+    require_permission(actor, "workflows:manage")
+
+    org_depts = list(
+        (
+            await session.execute(
+                sa.select(Department).where(Department.organization_id == actor.organization_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    available_departments = [{"code": d.code, "name": d.name} for d in org_depts]
+
+    req_type = payload.request_type.strip().upper()
+    provider = build_llm_provider(settings)
+    prompts = PromptRegistry()
+    planner_prompt = prompts.get_prompt("workflow_planner")
+
+    user_context = {
+        "request_id": f"studio-{uuid4().hex[:8]}",
+        "request_type": req_type,
+        "title": payload.workflow_name or payload.prompt[:100],
+        "sanitized_description": payload.prompt,
+        "priority": "P2_HIGH" if req_type in {"INCIDENT", "CHANGE"} else "P3_MEDIUM",
+        "available_departments": available_departments,
+        "injection_flags": [],
+        "prompt_version": prompts.version,
+    }
+
+    result = await provider.generate_structured(
+        role_code="workflow_planner",
+        system_prompt=planner_prompt.system_prompt,
+        user_context=user_context,
+        output_model=PlannerProposalOutput,
+        max_repair_attempts=settings.llm_max_repair_attempts,
+    )
+    proposal = result.parsed.proposals[0]
+
+    normalized_nodes: list[dict[str, Any]] = []
+    for raw_node in proposal.nodes:
+        ntype = raw_node.type.strip().upper()
+        cfg = dict(raw_node.config or {})
+        if ntype == "TRIGGER":
+            src = str(cfg.get("source") or "api").strip().lower()
+            cfg = {"source": src if src in {"api", "manual", "webhook", "schedule"} else "api"}
+        elif ntype == "CLASSIFY":
+            cfg = {"request_type": str(cfg.get("request_type") or req_type), "require_completeness_check": True}
+        elif ntype == "APPROVAL":
+            cfg = {
+                "required_role": str(cfg.get("required_role") or "department_manager"),
+                "approval_timeout_hours": int(cfg.get("approval_timeout_hours") or 24),
+                "reason_template": str(cfg.get("reason_template") or "Phê duyệt thực thi bước nhạy cảm."),
+            }
+        elif ntype == "HUMAN_TASK":
+            fallback_dept = available_departments[0]["code"] if available_departments else "SUPPORT"
+            cfg = {
+                "department_code": str(cfg.get("department_code") or fallback_dept),
+                "title": str(cfg.get("title") or raw_node.name)[:200],
+                "instructions": str(cfg.get("instructions") or payload.prompt)[:1500],
+            }
+        elif ntype == "NOTIFICATION":
+            aud = str(cfg.get("audience") or cfg.get("visibility") or "INTERNAL_ONLY").upper()
+            cfg = {
+                "audience": aud if aud in {"INTERNAL_ONLY", "CUSTOMER_VISIBLE"} else "INTERNAL_ONLY",
+                "channel": "in_app",
+                "template_code": str(cfg.get("template_code") or "workflow_progress_update"),
+            }
+        elif ntype == "CONNECTOR_ACTION":
+            cfg = {
+                "connector": str(cfg.get("connector") or "github"),
+                "action": str(cfg.get("action") or "create_issue"),
+                "target_repository": str(cfg.get("target_repository") or "Duckyeeen/VADIRAS-FLOW"),
+                "parameters": dict(cfg.get("parameters") or {}),
+            }
+        elif ntype == "VERIFICATION":
+            cfg = {
+                "evaluator_type": "DETERMINISTIC_FIRST",
+                "require_read_back": True,
+                "postconditions": list(cfg.get("postconditions") or []),
+                "evidence_sources": list(cfg.get("evidence_sources") or []),
+                "freshness_seconds": 300,
+            }
+        elif ntype == "END":
+            cfg = {"expected_outcome": "VERIFIED"}
+
+        normalized_nodes.append(
+            {
+                "id": raw_node.id,
+                "type": ntype,
+                "name": raw_node.name,
+                "config": cfg,
+            }
+        )
+
+    normalized_edges = [
+        {
+            "id": e.id or f"e{idx + 1}",
+            "source": e.source,
+            "target": e.target,
+            "label": e.label,
+        }
+        for idx, e in enumerate(proposal.edges)
+    ]
+
+    wf_name = (payload.workflow_name or proposal.name or f"Quy trình {req_type}").strip()
+    graph_data: dict[str, Any] = {
+        "workflow_id": f"wf-ai-{uuid4().hex[:6]}",
+        "version": 1,
+        "name": wf_name,
+        "description": proposal.description or payload.prompt[:300],
+        "domain_pack": "enterprise_core",
+        "request_type": req_type,
+        "nodes": normalized_nodes,
+        "edges": normalized_edges,
+    }
+    report = validate_workflow_graph(graph_data)
+    return AiGenerateWorkflowOut(
+        name=wf_name,
+        description=proposal.description or payload.prompt[:300],
+        request_type=req_type,
+        provider=provider.provider_name,
+        model=provider.model_name,
+        graph=graph_data,
+        validation_report=report.model_dump(),
+    )

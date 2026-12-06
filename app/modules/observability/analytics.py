@@ -369,13 +369,30 @@ async def compute_agent_metrics(session: AsyncSession, flt: AnalyticsFilter) -> 
         .all()
     )
 
+    tasks_by_role: dict[str, int] = {}
+    for task in tasks:
+        tasks_by_role[task.role_code] = tasks_by_role.get(task.role_code, 0) + 1
+
     by_role: dict[str, dict[str, Any]] = {}
     for run in runs:
         bucket = by_role.setdefault(
             run.role_code,
-            {"role_code": run.role_code, "total_runs": 0, "succeeded": 0, "failed": 0, "avg_latency_ms": 0.0, "_lats": []},
+            {
+                "role_code": run.role_code,
+                "total_runs": 0,
+                "run_count": 0,
+                "total_tasks": tasks_by_role.get(run.role_code, 0),
+                "task_count": tasks_by_role.get(run.role_code, 0),
+                "succeeded": 0,
+                "failed": 0,
+                "success_rate": 0.0,
+                "failure_rate": 0.0,
+                "avg_latency_ms": 0.0,
+                "_lats": [],
+            },
         )
         bucket["total_runs"] += 1
+        bucket["run_count"] += 1
         if run.status in {"COMPLETED", "SUCCEEDED", "REPAIRED"}:
             bucket["succeeded"] += 1
         else:
@@ -386,6 +403,9 @@ async def compute_agent_metrics(session: AsyncSession, flt: AnalyticsFilter) -> 
     for item in by_role.values():
         lats = item.pop("_lats")
         item["avg_latency_ms"] = round(statistics.mean(lats), 2) if lats else 0.0
+        total_r = int(item["total_runs"])
+        item["success_rate"] = round(int(item["succeeded"]) / total_r, 4) if total_r else 0.0
+        item["failure_rate"] = round(int(item["failed"]) / total_r, 4) if total_r else 0.0
         role_items.append(item)
 
     total_runs = len(runs)

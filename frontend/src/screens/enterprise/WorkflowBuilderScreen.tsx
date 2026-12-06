@@ -19,25 +19,29 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
+  Loader2,
   Maximize2,
   PanelLeftOpen,
   PanelRightOpen,
-  Redo2,
+  Plus,
+  Save,
   ShieldCheck,
   Sparkles,
   Trash2,
-  Undo2,
   Upload,
+  Wand2,
 } from 'lucide-react';
 import { NODE_REGISTRY } from '../../data/fixtures';
 import { businessApi } from '../../api/business';
 import { API_CONFIG, getErrorUserMessage } from '../../api/client';
 import { sanitizeWorkflowGraphSpec } from '../../lib/workflowSanitizer';
+import { humanizeStepType } from '../../lib/humanize';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { NodeRegistryItem, NodeStepType } from '../../types/backend';
+import { NodeRegistryItem, NodeStepType, RequestType } from '../../types/backend';
 import { ConfirmDialog } from '../../components/motion';
 import {
   NODE_DRAG_MIME,
@@ -50,6 +54,21 @@ interface StudioNodeData extends Record<string, unknown> {
   stepType: NodeStepType;
   label: string;
   config: Record<string, string | number | boolean>;
+}
+
+interface ValidationIssueItem {
+  stage: string;
+  severity: string;
+  code: string;
+  message: string;
+  node_id?: string | null;
+}
+
+interface ValidationReportState {
+  valid: boolean;
+  stage_results: Record<string, boolean>;
+  errors: ValidationIssueItem[];
+  warnings: ValidationIssueItem[];
 }
 
 const STEP_ICON_ACCENT: Record<NodeStepType, string> = {
@@ -67,13 +86,19 @@ const STEP_ICON_ACCENT: Record<NodeStepType, string> = {
   VERIFICATION: 'bg-[#EAF6F1] text-[#3C9A7B]',
 };
 
+const VALID_STEP_TYPES = new Set<string>(Object.keys(STEP_ICON_ACCENT));
+
 const StudioNode: React.FC<NodeProps<Node<StudioNodeData>>> = ({ data, selected }) => {
-  const meta = NODE_ICON_META[data.stepType];
+  const stepType: NodeStepType = VALID_STEP_TYPES.has(data.stepType)
+    ? data.stepType
+    : 'HUMAN_TASK';
+  const meta = NODE_ICON_META[stepType];
   const Icon = meta.icon;
+  const friendlyType = humanizeStepType(stepType).label;
 
   return (
     <div
-      className={`w-[184px] rounded-xl border bg-white px-3.5 py-3 shadow-card transition-[border-color,background-color] duration-fast ease-vdr ${
+      className={`w-[196px] rounded-xl border bg-white px-3.5 py-3 shadow-card transition-[border-color,background-color] duration-fast ease-vdr ${
         selected
           ? 'border-[#65734B] bg-[#F4F7EE] ring-2 ring-[#65734B]/20'
           : 'border-[#E7E9E1] hover:border-[#A6AD87]'
@@ -86,13 +111,13 @@ const StudioNode: React.FC<NodeProps<Node<StudioNodeData>>> = ({ data, selected 
       />
       <div className="flex items-start gap-2.5">
         <span
-          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${STEP_ICON_ACCENT[data.stepType]}`}
+          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${STEP_ICON_ACCENT[stepType]}`}
         >
           <Icon className="h-4 w-4" strokeWidth={1.75} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium text-[#20251D]">{data.label}</p>
-          <p className="vdr-technical truncate text-[10.5px] text-[#818779]">{data.stepType}</p>
+          <p className="truncate text-[11px] text-[#818779]">{friendlyType}</p>
         </div>
       </div>
       <Handle
@@ -105,54 +130,182 @@ const StudioNode: React.FC<NodeProps<Node<StudioNodeData>>> = ({ data, selected 
 };
 
 const INITIAL_STUDIO_NODES: Node<StudioNodeData>[] = [
-  { id: 'start', type: 'studioNode', position: { x: 40, y: 40 }, data: { stepType: 'TRIGGER', label: 'Khởi phát', config: { source: 'api' } } },
-  { id: 'classify_req', type: 'studioNode', position: { x: 270, y: 40 }, data: { stepType: 'CLASSIFY', label: 'Phân loại yêu cầu', config: { redact_pii: true } } },
-  { id: 'risk_scan', type: 'studioNode', position: { x: 500, y: 40 }, data: { stepType: 'AI_ANALYSIS', label: 'Phân tích rủi ro AI', config: { max_rounds: 2 } } },
-  { id: 'risk_branch', type: 'studioNode', position: { x: 40, y: 185 }, data: { stepType: 'CONDITION', label: 'Điều kiện rủi ro', config: { expression: 'risk_level >= HIGH' } } },
-  { id: 'change_gate', type: 'studioNode', position: { x: 270, y: 185 }, data: { stepType: 'APPROVAL', label: 'Cổng phê duyệt', config: { required_role: 'department_manager', timeout_seconds: 86400 } } },
-  { id: 'github_update', type: 'studioNode', position: { x: 500, y: 185 }, data: { stepType: 'CONNECTOR_ACTION', label: 'Cập nhật GitHub', config: { action: 'github:update_issue', resource_scope: 'vadiras/payment-service' } } },
-  { id: 'verify_github', type: 'studioNode', position: { x: 270, y: 330 }, data: { stepType: 'VERIFICATION', label: 'Xác minh kết quả', config: { evidence_source: 'github_readback' } } },
-  { id: 'done', type: 'studioNode', position: { x: 500, y: 330 }, data: { stepType: 'END', label: 'Hoàn tất', config: { record_audit: true } } },
+  { id: 'n1_trigger', type: 'studioNode', position: { x: 40, y: 80 }, data: { stepType: 'TRIGGER', label: 'Tiếp nhận yêu cầu', config: { source: 'api' } } },
+  { id: 'n2_classify', type: 'studioNode', position: { x: 280, y: 80 }, data: { stepType: 'CLASSIFY', label: 'Phân loại yêu cầu', config: { request_type: 'CHANGE' } } },
+  { id: 'n3_approval', type: 'studioNode', position: { x: 520, y: 80 }, data: { stepType: 'APPROVAL', label: 'Cổng phê duyệt quản lý', config: { required_role: 'department_manager', approval_timeout_hours: 24 } } },
+  { id: 'n4_action', type: 'studioNode', position: { x: 280, y: 230 }, data: { stepType: 'CONNECTOR_ACTION', label: 'Tạo phiếu kỹ thuật GitHub', config: { connector: 'github', action: 'create_issue', target_repository: 'Duckyeeen/VADIRAS-FLOW' } } },
+  { id: 'n5_verify', type: 'studioNode', position: { x: 520, y: 230 }, data: { stepType: 'VERIFICATION', label: 'Đối chiếu bằng chứng', config: { require_read_back: true } } },
+  { id: 'n6_end', type: 'studioNode', position: { x: 760, y: 230 }, data: { stepType: 'END', label: 'Hoàn tất quy trình', config: { expected_outcome: 'VERIFIED' } } },
 ];
 
 const INITIAL_STUDIO_EDGES: Edge[] = [
-  { id: 'e1', source: 'start', target: 'classify_req', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
-  { id: 'e2', source: 'classify_req', target: 'risk_scan', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
-  { id: 'e3', source: 'risk_scan', target: 'risk_branch', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
-  { id: 'e4', source: 'risk_branch', target: 'change_gate', label: 'Đúng', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.6 }, labelStyle: { fontSize: 11, fontWeight: 500, fill: '#44522D' }, labelBgStyle: { fill: '#EEF2E6', stroke: '#D3DEC2' }, labelBgPadding: [6, 3] },
-  { id: 'e5', source: 'change_gate', target: 'github_update', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
-  { id: 'e6', source: 'github_update', target: 'verify_github', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
-  { id: 'e7', source: 'verify_github', target: 'done', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
-  { id: 'e8', source: 'risk_branch', target: 'verify_github', label: 'Sai', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#818779' }, style: { stroke: '#818779', strokeWidth: 1.4, strokeDasharray: '4 4' }, labelStyle: { fontSize: 11, fontWeight: 500, fill: '#5F655A' }, labelBgStyle: { fill: '#F1F2EE', stroke: '#DFE2DA' }, labelBgPadding: [6, 3] },
+  { id: 'e1', source: 'n1_trigger', target: 'n2_classify', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
+  { id: 'e2', source: 'n2_classify', target: 'n3_approval', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
+  { id: 'e3', source: 'n3_approval', target: 'n4_action', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
+  { id: 'e4', source: 'n4_action', target: 'n5_verify', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
+  { id: 'e5', source: 'n5_verify', target: 'n6_end', type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' }, style: { stroke: '#65734B', strokeWidth: 1.5 } },
 ];
 
 const SEVEN_STAGES = [
-  { id: 'STRUCTURAL', title: '1. Cấu trúc quy trình', detail: 'Đồ thị hợp lệ (8/30 bước)' },
-  { id: 'DATAFLOW', title: '2. Luồng dữ liệu', detail: 'Khớp ánh xạ đầu vào/ra' },
-  { id: 'CAPABILITY', title: '3. Năng lực thành phần', detail: 'Hành động GitHub hợp lệ' },
-  { id: 'PERMISSION', title: '4. Quyền thực thi', detail: 'Đủ quyền vận hành' },
-  { id: 'POLICY_RISK', title: '5. Chính sách và rủi ro', detail: 'Có cổng duyệt trước ghi' },
-  { id: 'RESOURCE', title: '6. Phạm vi tài nguyên', detail: 'Kho lưu trữ cụ thể' },
-  { id: 'VERIFICATION', title: '7. Xác minh kết quả', detail: 'Có bước đối chiếu bằng chứng' },
+  { id: 'STRUCTURAL', title: '1. Cấu trúc quy trình', detail: 'Đồ thị liên thông, không chu trình' },
+  { id: 'DATAFLOW', title: '2. Luồng dữ liệu', detail: 'Ánh xạ đầu vào / đầu ra hợp lệ' },
+  { id: 'CAPABILITY', title: '3. Năng lực thành phần', detail: 'Loại bước và đầu nối được cấp phép' },
+  { id: 'PERMISSION', title: '4. Quyền thực thi', detail: 'Không chứa hành động bị cấm' },
+  { id: 'POLICY_RISK', title: '5. Chính sách và rủi ro', detail: 'Có cổng phê duyệt trước bước rủi ro cao' },
+  { id: 'RESOURCE', title: '6. Phạm vi tài nguyên', detail: 'Giới hạn số bước, thử lại và song song' },
+  { id: 'VERIFICATION', title: '7. Xác minh kết quả', detail: 'Có bước đối chiếu bằng chứng trước khi đóng' },
+];
+
+function graphJsonToFlow(graphRaw: Record<string, unknown>): {
+  nodes: Node<StudioNodeData>[];
+  edges: Edge[];
+} {
+  const rawNodes = Array.isArray(graphRaw.nodes) ? graphRaw.nodes : [];
+  const rawEdges = Array.isArray(graphRaw.edges) ? graphRaw.edges : [];
+
+  const nodes: Node<StudioNodeData>[] = rawNodes.map((raw, idx) => {
+    const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const rawType = String(obj.type || 'HUMAN_TASK').toUpperCase();
+    const stepType: NodeStepType = VALID_STEP_TYPES.has(rawType)
+      ? (rawType as NodeStepType)
+      : 'HUMAN_TASK';
+    const rawCfg =
+      obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config)
+        ? (obj.config as Record<string, unknown>)
+        : {};
+    const flatConfig: Record<string, string | number | boolean> = {};
+    for (const [k, v] of Object.entries(rawCfg)) {
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        flatConfig[k] = v;
+      }
+    }
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    return {
+      id: String(obj.id || `step_${idx + 1}`),
+      type: 'studioNode',
+      position: { x: 40 + col * 245, y: 60 + row * 145 },
+      data: {
+        stepType,
+        label: String(obj.name || obj.label || humanizeStepType(stepType).label),
+        config: flatConfig,
+      },
+    };
+  });
+
+  const edges: Edge[] = rawEdges.map((raw, idx) => {
+    const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const label = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : undefined;
+    return {
+      id: String(obj.id || `e_${idx + 1}`),
+      source: String(obj.source || ''),
+      target: String(obj.target || ''),
+      label,
+      type: 'smoothstep',
+      markerEnd: { type: MarkerType.ArrowClosed, color: '#65734B' },
+      style: { stroke: '#65734B', strokeWidth: 1.5 },
+      ...(label
+        ? {
+            labelStyle: { fontSize: 11, fontWeight: 500, fill: '#44522D' },
+            labelBgStyle: { fill: '#EEF2E6', stroke: '#D3DEC2' },
+            labelBgPadding: [6, 3] as [number, number],
+          }
+        : {}),
+    };
+  });
+
+  return { nodes, edges };
+}
+
+function parseValidationReport(raw: Record<string, unknown>): ValidationReportState {
+  const stageRaw =
+    raw.stage_results && typeof raw.stage_results === 'object'
+      ? (raw.stage_results as Record<string, unknown>)
+      : {};
+  const stage_results: Record<string, boolean> = {};
+  for (const st of SEVEN_STAGES) {
+    stage_results[st.id] = stageRaw[st.id] !== false;
+  }
+  const errors: ValidationIssueItem[] = Array.isArray(raw.errors)
+    ? raw.errors.map((e) => {
+        const obj = (e && typeof e === 'object' ? e : {}) as Record<string, unknown>;
+        return {
+          stage: String(obj.stage || 'STRUCTURAL'),
+          severity: String(obj.severity || 'ERROR'),
+          code: String(obj.code || ''),
+          message: String(obj.message || 'Lỗi cấu hình bước.'),
+          node_id: obj.node_id ? String(obj.node_id) : null,
+        };
+      })
+    : [];
+  const warnings: ValidationIssueItem[] = Array.isArray(raw.warnings)
+    ? raw.warnings.map((w) => {
+        const obj = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
+        return {
+          stage: String(obj.stage || 'STRUCTURAL'),
+          severity: String(obj.severity || 'WARNING'),
+          code: String(obj.code || ''),
+          message: String(obj.message || ''),
+          node_id: obj.node_id ? String(obj.node_id) : null,
+        };
+      })
+    : [];
+  return {
+    valid: Boolean(raw.valid ?? raw.is_valid ?? errors.length === 0),
+    stage_results,
+    errors,
+    warnings,
+  };
+}
+
+const REQUEST_TYPE_OPTIONS: { value: RequestType; label: string }[] = [
+  { value: 'INCIDENT', label: 'Sự cố khẩn cấp' },
+  { value: 'CHANGE', label: 'Thay đổi hệ thống' },
+  { value: 'SERVICE_REQUEST', label: 'Yêu cầu dịch vụ' },
+  { value: 'ONBOARDING', label: 'Tiếp nhận mới' },
+  { value: 'INTERNAL_TASK', label: 'Công việc nội bộ' },
 ];
 
 const StudioInner: React.FC = () => {
-  const { setEnterpriseRoute, publishWorkflowVersion, notify } = useWorkspace();
+  const {
+    workflows,
+    setEnterpriseRoute,
+    publishWorkflowVersion,
+    refreshEnterpriseData,
+    notify,
+  } = useWorkspace();
   const { fitView, zoomIn, zoomOut, screenToFlowPosition } = useReactFlow();
+
+  const [activeWorkflowId, setActiveWorkflowId] = useState<string>('NEW');
+  const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
+  const [activeVersionNumber, setActiveVersionNumber] = useState<number>(1);
+  const [activeVersionStatus, setActiveVersionStatus] = useState<string>('DRAFT');
+  const [workflowName, setWorkflowName] = useState<string>('Quy trình Thay đổi Có Phê duyệt');
+  const [workflowRequestType, setWorkflowRequestType] = useState<RequestType>('CHANGE');
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<StudioNodeData>>(INITIAL_STUDIO_NODES);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(INITIAL_STUDIO_EDGES);
-  const [selectedId, setSelectedId] = useState<string | null>('change_gate');
+  const [selectedId, setSelectedId] = useState<string | null>('n3_approval');
   const [search, setSearch] = useState('');
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<'config' | 'validation'>('validation');
   const [publishOpen, setPublishOpen] = useState(false);
-  const [validating, setValidating] = useState(false);
-  const [registryItems, setRegistryItems] = useState<NodeRegistryItem[]>(
-    API_CONFIG.useMockData ? NODE_REGISTRY : []
-  );
 
+  const [loadingWorkflow, setLoadingWorkflow] = useState(false);
+  const [validating, setValidating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [validationReport, setValidationReport] = useState<ValidationReportState | null>(null);
+
+  // AI Workflow Generator state
+  const [aiPanelOpen, setAiPanelOpen] = useState(true);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [lastAiProvider, setLastAiProvider] = useState<string | null>(null);
+
+  const [registryItems, setRegistryItems] = useState<NodeRegistryItem[]>(NODE_REGISTRY);
+
+  // Load 12-node registry from Backend
   useEffect(() => {
     if (API_CONFIG.useMockData) return;
     businessApi
@@ -166,24 +319,97 @@ const StudioInner: React.FC = () => {
         if (rawList.length > 0) {
           const mapped: NodeRegistryItem[] = rawList.map((raw) => {
             const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-            const typeCode = String(item.type || item.node_type || 'ACTION') as NodeRegistryItem['type'];
+            const rawCode = String(item.type || item.node_type || 'HUMAN_TASK').toUpperCase();
+            const typeCode: NodeStepType = VALID_STEP_TYPES.has(rawCode)
+              ? (rawCode as NodeStepType)
+              : 'HUMAN_TASK';
+            const fallbackItem = NODE_REGISTRY.find((n) => n.type === typeCode);
             return {
               type: typeCode,
-              label_vi: String(item.label || item.display_name || typeCode),
-              category: String(item.category || 'control') as NodeRegistryItem['category'],
-              side_effect_class: (String(item.side_effect_class || 'NONE') as NodeRegistryItem['side_effect_class']),
+              label_vi: String(
+                item.label || item.display_name || fallbackItem?.label_vi || humanizeStepType(typeCode).label
+              ),
+              category: (String(item.category || fallbackItem?.category || 'control') as NodeRegistryItem['category']),
+              side_effect_class: (String(
+                item.side_effect_class || fallbackItem?.side_effect_class || 'NONE'
+              ) as NodeRegistryItem['side_effect_class']),
               default_config: (item.default_config && typeof item.default_config === 'object'
                 ? item.default_config
-                : {}) as Record<string, string | number | boolean>,
+                : fallbackItem?.default_config || {}) as Record<string, string | number | boolean>,
             };
           });
           setRegistryItems(mapped);
         }
       })
       .catch(() => {
-        setRegistryItems([]);
+        setRegistryItems(NODE_REGISTRY);
       });
   }, []);
+
+  // Load selected workflow graph from Backend when user picks an existing workflow
+  const loadWorkflowById = useCallback(
+    async (wfId: string) => {
+      if (wfId === 'NEW') {
+        setActiveWorkflowId('NEW');
+        setActiveVersionId(null);
+        setActiveVersionNumber(1);
+        setActiveVersionStatus('DRAFT');
+        setWorkflowName('Quy trình tự động hóa mới');
+        setNodes(INITIAL_STUDIO_NODES);
+        setEdges(INITIAL_STUDIO_EDGES);
+        setValidationReport(null);
+        setTimeout(() => fitView({ padding: 0.22 }), 50);
+        return;
+      }
+
+      setActiveWorkflowId(wfId);
+      if (API_CONFIG.useMockData) return;
+
+      setLoadingWorkflow(true);
+      try {
+        const detail = await businessApi.getWorkflow(wfId);
+        setWorkflowName(String(detail.name || 'Quy trình doanh nghiệp'));
+        setWorkflowRequestType(
+          (String(detail.request_type || 'SERVICE_REQUEST').toUpperCase() as RequestType)
+        );
+        const versions = Array.isArray(detail.versions) ? detail.versions : [];
+        const latest = versions[versions.length - 1] as Record<string, unknown> | undefined;
+        if (latest) {
+          setActiveVersionId(String(latest.id || ''));
+          setActiveVersionNumber(Number(latest.version_number || 1));
+          setActiveVersionStatus(String(latest.status || 'DRAFT'));
+          const graphJson = (latest.graph_json || latest.graph || {}) as Record<string, unknown>;
+          const converted = graphJsonToFlow(graphJson);
+          if (converted.nodes.length > 0) {
+            setNodes(converted.nodes);
+            setEdges(converted.edges);
+            setSelectedId(converted.nodes[0]?.id ?? null);
+          }
+          if (latest.validation_report && typeof latest.validation_report === 'object') {
+            setValidationReport(
+              parseValidationReport(latest.validation_report as Record<string, unknown>)
+            );
+          } else {
+            setValidationReport(null);
+          }
+          setTimeout(() => fitView({ padding: 0.22 }), 60);
+        }
+      } catch (err) {
+        const parsed = getErrorUserMessage(err);
+        notify({ type: 'error', title: parsed.title, description: parsed.description });
+      } finally {
+        setLoadingWorkflow(false);
+      }
+    },
+    [fitView, notify, setEdges, setNodes]
+  );
+
+  // Auto-load the first live workflow once workflows arrive
+  useEffect(() => {
+    if (!API_CONFIG.useMockData && activeWorkflowId === 'NEW' && workflows.length > 0 && !lastAiProvider) {
+      void loadWorkflowById(workflows[0].id);
+    }
+  }, [workflows, activeWorkflowId, lastAiProvider, loadWorkflowById]);
 
   const nodeTypes = useMemo(() => ({ studioNode: StudioNode }), []);
 
@@ -211,7 +437,10 @@ const StudioInner: React.FC = () => {
       const created: Node<StudioNodeData> = {
         id,
         type: 'studioNode',
-        position: position ?? { x: 240 + (nodes.length % 3) * 60, y: 120 + (nodes.length % 4) * 50 },
+        position: position ?? {
+          x: 240 + (nodes.length % 3) * 60,
+          y: 120 + (nodes.length % 4) * 50,
+        },
         data: {
           stepType: item.type,
           label: item.label_vi,
@@ -226,14 +455,207 @@ const StudioInner: React.FC = () => {
     [nodes.length, setNodes, notify]
   );
 
+  const buildCurrentGraphSpec = useCallback(
+    () =>
+      sanitizeWorkflowGraphSpec(nodes, edges, {
+        workflowId: activeWorkflowId === 'NEW' ? `wf-${Date.now().toString().slice(-6)}` : activeWorkflowId,
+        version: activeVersionNumber,
+        name: workflowName,
+        requestType: workflowRequestType,
+      }),
+    [nodes, edges, activeWorkflowId, activeVersionNumber, workflowName, workflowRequestType]
+  );
+
+  const handleValidate = async () => {
+    setRightOpen(true);
+    setInspectorTab('validation');
+    const cleanGraph = buildCurrentGraphSpec();
+    if (API_CONFIG.useMockData) {
+      setValidationReport({
+        valid: true,
+        stage_results: Object.fromEntries(SEVEN_STAGES.map((s) => [s.id, true])),
+        errors: [],
+        warnings: [],
+      });
+      notify({
+        type: 'success',
+        title: 'Kiểm định 7/7 tiêu chí đạt',
+        description: '0 lỗi · 0 cảnh báo · Sẵn sàng ban hành.',
+      });
+      return;
+    }
+    setValidating(true);
+    try {
+      const report = await businessApi.validateWorkflowGraph(cleanGraph);
+      const parsed = parseValidationReport(report);
+      setValidationReport(parsed);
+      notify({
+        type: parsed.valid ? 'success' : 'warning',
+        title: parsed.valid
+          ? 'Kiểm định 7 tầng đạt chuẩn'
+          : `Phát hiện ${parsed.errors.length} lỗi kiểm định sơ đồ`,
+        description: parsed.valid
+          ? 'Sơ đồ hợp lệ, bạn có thể Lưu nháp hoặc Ban hành ngay.'
+          : parsed.errors[0]?.message || 'Vui lòng kiểm tra cấu hình bước hoặc cổng phê duyệt.',
+      });
+    } catch (err) {
+      const parsed = getErrorUserMessage(err);
+      notify({ type: 'error', title: parsed.title, description: parsed.description });
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  const handleSaveDraft = async (): Promise<{ wfId: string; versionId: string } | null> => {
+    const cleanGraph = buildCurrentGraphSpec();
+    if (API_CONFIG.useMockData) {
+      notify({
+        type: 'success',
+        title: `Đã lưu bản nháp "${workflowName}"`,
+        description: `${cleanGraph.nodes.length} bước · ${cleanGraph.edges.length} kết nối.`,
+      });
+      return { wfId: activeWorkflowId, versionId: activeVersionId || 'v-draft' };
+    }
+
+    setSaving(true);
+    try {
+      if (activeWorkflowId === 'NEW') {
+        const code = `wf-${workflowRequestType.toLowerCase()}-${Date.now().toString().slice(-4)}`;
+        const created = await businessApi.createWorkflow({
+          code,
+          name: workflowName.trim() || 'Quy trình tự động hóa mới',
+          description: cleanGraph.description,
+          request_type: workflowRequestType,
+          graph: cleanGraph as unknown as Record<string, unknown>,
+        });
+        const newWfId = String(created.id || '');
+        const versions = Array.isArray(created.versions) ? created.versions : [];
+        const firstVer = versions[0] as Record<string, unknown> | undefined;
+        const newVerId = String(firstVer?.id || '');
+        setActiveWorkflowId(newWfId);
+        setActiveVersionId(newVerId);
+        setActiveVersionNumber(Number(firstVer?.version_number || 1));
+        setActiveVersionStatus(String(firstVer?.status || 'DRAFT'));
+        if (firstVer?.validation_report && typeof firstVer.validation_report === 'object') {
+          setValidationReport(
+            parseValidationReport(firstVer.validation_report as Record<string, unknown>)
+          );
+        }
+        await refreshEnterpriseData();
+        notify({
+          type: 'success',
+          title: `Đã tạo quy trình "${workflowName}"`,
+          description: `Phiên bản v1 đã lưu thành công với ${cleanGraph.nodes.length} bước.`,
+        });
+        return { wfId: newWfId, versionId: newVerId };
+      } else {
+        const createdVer = await businessApi.createWorkflowVersion(
+          activeWorkflowId,
+          cleanGraph as unknown as Record<string, unknown>
+        );
+        const newVerId = String(createdVer.id || '');
+        const newVerNum = Number(createdVer.version_number || activeVersionNumber + 1);
+        setActiveVersionId(newVerId);
+        setActiveVersionNumber(newVerNum);
+        setActiveVersionStatus(String(createdVer.status || 'DRAFT'));
+        if (createdVer.validation_report && typeof createdVer.validation_report === 'object') {
+          setValidationReport(
+            parseValidationReport(createdVer.validation_report as Record<string, unknown>)
+          );
+        }
+        await refreshEnterpriseData();
+        notify({
+          type: 'success',
+          title: `Đã lưu phiên bản nháp v${newVerNum}`,
+          description: `Quy trình "${workflowName}" có ${cleanGraph.nodes.length} bước sẵn sàng kiểm định.`,
+        });
+        return { wfId: activeWorkflowId, versionId: newVerId };
+      }
+    } catch (err) {
+      const parsed = getErrorUserMessage(err);
+      notify({ type: 'error', title: parsed.title, description: parsed.description });
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAiGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (aiPrompt.trim().length < 5) {
+      notify({
+        type: 'warning',
+        title: 'Mô tả quy trình quá ngắn',
+        description: 'Vui lòng mô tả ít nhất 5 ký tự về mục tiêu và các bước cần tự động hóa.',
+      });
+      return;
+    }
+    setAiGenerating(true);
+    try {
+      const res = await businessApi.aiGenerateWorkflow({
+        prompt: aiPrompt.trim(),
+        request_type: workflowRequestType,
+        workflow_name: workflowName.trim() || undefined,
+      });
+      const graphObj = (res.graph || {}) as Record<string, unknown>;
+      const converted = graphJsonToFlow(graphObj);
+      if (converted.nodes.length > 0) {
+        setActiveWorkflowId('NEW');
+        setActiveVersionId(null);
+        setActiveVersionNumber(1);
+        setActiveVersionStatus('DRAFT');
+        setWorkflowName(String(res.name || workflowName));
+        setNodes(converted.nodes);
+        setEdges(converted.edges);
+        setSelectedId(converted.nodes[0]?.id ?? null);
+        setLastAiProvider(`${String(res.provider || 'AI')} · ${String(res.model || '')}`);
+        if (res.validation_report && typeof res.validation_report === 'object') {
+          setValidationReport(
+            parseValidationReport(res.validation_report as Record<string, unknown>)
+          );
+        }
+        setRightOpen(true);
+        setInspectorTab('validation');
+        setTimeout(() => fitView({ padding: 0.22 }), 60);
+        notify({
+          type: 'success',
+          title: `AI đã dựng sơ đồ gồm ${converted.nodes.length} bước`,
+          description: 'Bạn có thể kéo thả chỉnh sửa, kiểm định lại và bấm Lưu nháp / Ban hành.',
+        });
+      }
+    } catch (err) {
+      const parsed = getErrorUserMessage(err);
+      notify({ type: 'error', title: parsed.title, description: parsed.description });
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleConfirmPublish = async () => {
+    setPublishOpen(false);
+    let targetWfId = activeWorkflowId;
+    let targetVerId = activeVersionId;
+    if (targetWfId === 'NEW' || !targetVerId || activeVersionStatus === 'PUBLISHED') {
+      const saved = await handleSaveDraft();
+      if (!saved) return;
+      targetWfId = saved.wfId;
+      targetVerId = saved.versionId;
+    }
+    await publishWorkflowVersion(targetWfId, targetVerId);
+    setActiveVersionStatus('PUBLISHED');
+  };
+
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? null;
+  const passedCount = validationReport
+    ? SEVEN_STAGES.filter((s) => validationReport.stage_results[s.id] !== false).length
+    : 7;
 
   return (
-    <div className="flex h-[calc(100vh-64px)] min-h-[600px] flex-col bg-[#F5F6F2]">
-      {/* 3-Zone Studio Toolbar (56px) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E9E1] bg-white px-4 py-2">
-        {/* Left Zone */}
-        <div className="flex items-center gap-2.5">
+    <div className="flex h-[calc(100vh-64px)] min-h-[620px] flex-col bg-[#F5F6F2]">
+      {/* 3-Zone Studio Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E9E1] bg-white px-4 py-2.5">
+        {/* Left Zone: Back + Workflow Selector + Name */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setEnterpriseRoute('workflows')}
@@ -242,34 +664,37 @@ const StudioInner: React.FC = () => {
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <span className="font-heading text-[15px] font-semibold text-[#20251D]">
-            Yêu cầu Thay đổi Có Cổng Phê duyệt
-          </span>
-          <StatusBadge tone="amber">Bản nháp</StatusBadge>
-          <span className="vdr-technical rounded-md bg-[#F1F2EE] px-2 py-0.5 text-[#5F655A]">
-            v2
-          </span>
+
+          <select
+            aria-label="Chọn quy trình"
+            value={activeWorkflowId}
+            onChange={(e) => void loadWorkflowById(e.target.value)}
+            disabled={loadingWorkflow}
+            className="vdr-input h-8 w-auto max-w-[240px] py-0 text-[12.5px] font-medium"
+          >
+            <option value="NEW">+ Tạo quy trình mới</option>
+            {workflows.map((wf) => (
+              <option key={wf.id} value={wf.id}>
+                {wf.name}
+              </option>
+            ))}
+          </select>
+
+          <input
+            aria-label="Tên quy trình"
+            value={workflowName}
+            onChange={(e) => setWorkflowName(e.target.value)}
+            className="vdr-input h-8 w-[210px] py-0 text-[12.5px] font-semibold text-[#20251D]"
+            placeholder="Tên quy trình..."
+          />
+
+          <StatusBadge tone={activeVersionStatus === 'PUBLISHED' ? 'teal' : 'amber'}>
+            {activeVersionStatus === 'PUBLISHED' ? 'Đã ban hành' : 'Bản nháp'} · v{activeVersionNumber}
+          </StatusBadge>
         </div>
 
         {/* Center Canvas Controls */}
-        <div className="hidden items-center gap-1 rounded-xl border border-[#E7E9E1] bg-[#FAFAF7] p-1 md:flex">
-          <button
-            type="button"
-            title="Hoàn tác"
-            onClick={() => notify({ type: 'info', title: 'Undo trạng thái sơ đồ' })}
-            className="vdr-focus-ring rounded-lg p-1.5 text-[#5F655A] hover:bg-white hover:text-[#20251D]"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Làm lại"
-            onClick={() => notify({ type: 'info', title: 'Redo trạng thái sơ đồ' })}
-            className="vdr-focus-ring rounded-lg p-1.5 text-[#5F655A] hover:bg-white hover:text-[#20251D]"
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </button>
-          <span className="mx-1 h-4 w-px bg-[#E7E9E1]" />
+        <div className="hidden items-center gap-1 rounded-xl border border-[#E7E9E1] bg-[#FAFAF7] p-1 xl:flex">
           <button
             type="button"
             onClick={() => zoomOut()}
@@ -277,7 +702,6 @@ const StudioInner: React.FC = () => {
           >
             −
           </button>
-          <span className="vdr-tnum px-1.5 text-[12px] text-[#20251D]">85%</span>
           <button
             type="button"
             onClick={() => zoomIn()}
@@ -294,78 +718,45 @@ const StudioInner: React.FC = () => {
             <Maximize2 className="h-3.5 w-3.5 text-[#818779]" />
             Vừa màn hình
           </button>
-          <button
-            type="button"
-            onClick={() => fitView({ padding: 0.24 })}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] text-[#20251D] hover:bg-white"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#818779]" />
-            Tự động căn
-          </button>
         </div>
 
-        {/* Right Zone */}
-        <div className="flex items-center gap-2">
+        {/* Right Zone: AI Toggle + Save + Validate + Publish */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              const cleanGraph = sanitizeWorkflowGraphSpec(nodes, edges);
-              notify({
-                type: 'success',
-                title: 'Đã lưu bản nháp WF-CHANGE-01 (v2)',
-                description: `WorkflowGraphSpec sạch: ${cleanGraph.nodes.length} bước, ${cleanGraph.edges.length} kết nối (đã lọc field React Flow).`,
-              });
-            }}
-            className="vdr-btn-secondary h-9 px-3.5 text-[12.5px]"
+            onClick={() => setAiPanelOpen((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-medium transition-colors ${
+              aiPanelOpen
+                ? 'border-[#C9BCEE] bg-[#F2EFFA] text-[#5E4B99]'
+                : 'border-[#E7E9E1] bg-white text-[#20251D] hover:bg-[#F5F6F2]'
+            }`}
           >
+            <Wand2 className="h-3.5 w-3.5" />
+            AI thiết kế
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSaveDraft()}
+            className="vdr-btn-secondary h-9 px-3 text-[12.5px] disabled:opacity-50"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             Lưu nháp
           </button>
           <button
             type="button"
             disabled={validating}
-            onClick={() => {
-              setRightOpen(true);
-              setInspectorTab('validation');
-              const cleanGraph = sanitizeWorkflowGraphSpec(nodes, edges);
-              if (API_CONFIG.useMockData) {
-                notify({
-                  type: 'success',
-                  title: 'Kiểm định 7/7 tiêu chí đạt',
-                  description: '0 lỗi · 0 cảnh báo · Sẵn sàng ban hành.',
-                });
-                return;
-              }
-              setValidating(true);
-              businessApi
-                .validateWorkflowGraph(cleanGraph)
-                .then((report) => {
-                  const isValid = Boolean(report.is_valid ?? report.valid ?? true);
-                  const errCount = Array.isArray(report.errors) ? report.errors.length : 0;
-                  notify({
-                    type: isValid ? 'success' : 'warning',
-                    title: isValid
-                      ? 'Kiểm định 7 tầng đạt (Backend Core)'
-                      : `Phát hiện ${errCount} lỗi kiểm định sơ đồ`,
-                    description: isValid
-                      ? 'Sơ đồ hợp lệ, sẵn sàng ban hành.'
-                      : 'Vui lòng kiểm tra cấu hình bước hoặc cổng phê duyệt.',
-                  });
-                })
-                .catch((err) => {
-                  const parsed = getErrorUserMessage(err);
-                  notify({ type: 'error', title: parsed.title, description: parsed.description });
-                })
-                .finally(() => setValidating(false));
-            }}
-            className="vdr-btn-secondary h-9 px-3.5 text-[12.5px] disabled:opacity-50"
+            onClick={() => void handleValidate()}
+            className="vdr-btn-secondary h-9 px-3 text-[12.5px] disabled:opacity-50"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-[#65734B]" />
             {validating ? 'Đang kiểm định...' : 'Kiểm định'}
           </button>
           <button
             type="button"
+            disabled={saving}
             onClick={() => setPublishOpen(true)}
-            className="vdr-btn-primary h-9 px-3.5 text-[12.5px]"
+            className="vdr-btn-primary h-9 px-3.5 text-[12.5px] disabled:opacity-50"
           >
             <Upload className="h-3.5 w-3.5" />
             Ban hành
@@ -373,7 +764,55 @@ const StudioInner: React.FC = () => {
         </div>
       </div>
 
-      {/* 3-Panel Modular Studio Workspace (Thư viện bước · Canvas lớn nhất · Inspector) */}
+      {/* AI Natural-Language Workflow Designer Bar */}
+      {aiPanelOpen ? (
+        <form
+          onSubmit={(e) => void handleAiGenerate(e)}
+          className="flex flex-wrap items-center gap-2.5 border-b border-[#E4DDF7] bg-[#F8F6FD] px-4 py-2.5"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#5E4B99]">
+            <Sparkles className="h-4 w-4" />
+            Trợ lý AI tạo sơ đồ
+          </span>
+          <select
+            aria-label="Loại quy trình"
+            value={workflowRequestType}
+            onChange={(e) => setWorkflowRequestType(e.target.value as RequestType)}
+            className="vdr-input h-9 w-auto min-w-[155px] border-[#DFD8F3] bg-white text-[12.5px]"
+          >
+            {REQUEST_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <input
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+            placeholder="Mô tả quy trình bạn muốn AI dựng (VD: Tiếp nhận khiếu nại khách hàng, trình Kế toán trưởng phê duyệt hoàn phí và phản hồi công khai)..."
+            className="vdr-input h-9 min-w-[260px] flex-1 border-[#DFD8F3] bg-white text-[12.5px]"
+          />
+          <button
+            type="submit"
+            disabled={aiGenerating}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#6B54B5] px-4 text-[12.5px] font-medium text-white shadow-sm transition-colors hover:bg-[#5B45A1] disabled:opacity-60"
+          >
+            {aiGenerating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            {aiGenerating ? 'Đang dựng sơ đồ...' : 'Tạo sơ đồ bằng AI'}
+          </button>
+          {lastAiProvider ? (
+            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#5E4B99]">
+              Nguồn: {lastAiProvider}
+            </span>
+          ) : null}
+        </form>
+      ) : null}
+
+      {/* 3-Panel Modular Studio Workspace */}
       <div className="relative flex min-h-0 flex-1 gap-3 p-3">
         {leftOpen ? (
           <NodeLibrary
@@ -396,7 +835,7 @@ const StudioInner: React.FC = () => {
           </button>
         )}
 
-        {/* Center Canvas Panel (Uninterrupted — NEVER split into Bento cards) */}
+        {/* Center Canvas Panel */}
         <section
           className="relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-[#E7E9E1] bg-[#FAFBF8] shadow-card"
           onDragOver={(e) => {
@@ -412,6 +851,15 @@ const StudioInner: React.FC = () => {
             addNodeToCanvas(item, pos);
           }}
         >
+          {loadingWorkflow ? (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/70 backdrop-blur-[1px]">
+              <div className="flex items-center gap-2 rounded-xl border border-[#E7E9E1] bg-white px-4 py-2.5 text-[13px] font-medium text-[#20251D] shadow-card">
+                <Loader2 className="h-4 w-4 animate-spin text-[#65734B]" />
+                Đang tải sơ đồ quy trình...
+              </div>
+            </div>
+          ) : null}
+
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -422,6 +870,7 @@ const StudioInner: React.FC = () => {
             onNodeClick={(_, node) => {
               setSelectedId(node.id);
               setRightOpen(true);
+              setInspectorTab('config');
             }}
             fitView
             fitViewOptions={{ padding: 0.25 }}
@@ -434,14 +883,14 @@ const StudioInner: React.FC = () => {
             />
           </ReactFlow>
 
-          <div className="vdr-technical pointer-events-none absolute bottom-3 right-3 rounded-lg border border-[#E7E9E1] bg-white/95 px-3 py-1.5 text-[11.5px] text-[#5F655A] shadow-card">
-            {nodes.length}/30 bước · Thử lại ≤ 3 · Song song ≤ 4
+          <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg border border-[#E7E9E1] bg-white/95 px-3 py-1.5 text-[11.5px] text-[#5F655A] shadow-card">
+            {nodes.length}/30 bước · Thử lại tối đa 3 lần · Song song tối đa 4 nhánh
           </div>
         </section>
 
-        {/* Right Inspector Panel (2 Strictly Separated Tabs) */}
+        {/* Right Inspector Panel */}
         {rightOpen ? (
-          <aside className="flex w-[296px] shrink-0 flex-col overflow-hidden rounded-2xl border border-[#E7E9E1] bg-white shadow-card">
+          <aside className="flex w-[304px] shrink-0 flex-col overflow-hidden rounded-2xl border border-[#E7E9E1] bg-white shadow-card">
             <div className="flex items-center justify-between border-b border-[#E7E9E1] px-3 pt-2">
               <div className="flex gap-4 text-[12.5px]">
                 <button
@@ -464,7 +913,7 @@ const StudioInner: React.FC = () => {
                       : 'text-[#818779] hover:text-[#20251D]'
                   }`}
                 >
-                  Kết quả kiểm định
+                  Kiểm định ({passedCount}/7)
                 </button>
               </div>
               <button
@@ -479,35 +928,68 @@ const StudioInner: React.FC = () => {
 
             {inspectorTab === 'validation' ? (
               <div key="val-tab" className="vdr-panel-slide flex-1 space-y-2.5 overflow-y-auto p-3.5">
-                <div className="rounded-xl border border-[#C7E6DA] bg-[#EAF6F1] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#266B55]">
-                      <CheckCircle2 className="h-4 w-4 text-[#3C9A7B]" />
-                      Đạt 7/7 tiêu chí
-                    </span>
-                    <StatusBadge tone="teal">Hợp lệ</StatusBadge>
-                  </div>
-                  <p className="mt-1 text-[11.5px] text-[#266B55]/85">
-                    0 lỗi · 0 cảnh báo · Sẵn sàng ban hành
-                  </p>
-                </div>
-
-                {SEVEN_STAGES.map((st) => (
-                  <div
-                    key={st.id}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-[#E7E9E1] bg-[#F7F8F4] p-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[12.5px] font-medium text-[#20251D]">{st.title}</p>
-                      <p className="mt-0.5 text-[11.5px] text-[#818779]">{st.detail}</p>
+                {validationReport && !validationReport.valid ? (
+                  <div className="rounded-xl border border-[#E5B8B4] bg-[#FCEEEC] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#8F2D27]">
+                        <AlertTriangle className="h-4 w-4 text-[#B83B33]" />
+                        Cần chỉnh sửa ({validationReport.errors.length} lỗi)
+                      </span>
+                      <StatusBadge tone="coral">Chưa đạt</StatusBadge>
                     </div>
-                    <StatusBadge tone="teal">Đạt</StatusBadge>
+                    <ul className="mt-2 space-y-1 text-[11.5px] text-[#7A2A25]">
+                      {validationReport.errors.map((err, idx) => (
+                        <li
+                          key={idx}
+                          onClick={() => {
+                            if (err.node_id) {
+                              setSelectedId(err.node_id);
+                              setInspectorTab('config');
+                            }
+                          }}
+                          className={err.node_id ? 'cursor-pointer underline decoration-dotted' : ''}
+                        >
+                          • {err.message}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                ))}
+                ) : (
+                  <div className="rounded-xl border border-[#C7E6DA] bg-[#EAF6F1] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#266B55]">
+                        <CheckCircle2 className="h-4 w-4 text-[#3C9A7B]" />
+                        Đạt {passedCount}/7 tiêu chí
+                      </span>
+                      <StatusBadge tone="teal">Hợp lệ</StatusBadge>
+                    </div>
+                    <p className="mt-1 text-[11.5px] text-[#266B55]/85">
+                      {validationReport
+                        ? `0 lỗi · ${validationReport.warnings.length} cảnh báo · Sẵn sàng ban hành`
+                        : 'Bấm "Kiểm định" để kiểm tra toàn bộ 7 tầng an toàn.'}
+                    </p>
+                  </div>
+                )}
 
-                <p className="pt-2 text-[11.5px] leading-relaxed text-[#818779]">
-                  Nhấn vào mục lỗi (nếu có) để di chuyển trực tiếp đến bước liên quan trên sơ đồ.
-                </p>
+                {SEVEN_STAGES.map((st) => {
+                  const stagePassed = validationReport
+                    ? validationReport.stage_results[st.id] !== false
+                    : true;
+                  return (
+                    <div
+                      key={st.id}
+                      className="flex items-start justify-between gap-2 rounded-xl border border-[#E7E9E1] bg-[#F7F8F4] p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[12.5px] font-medium text-[#20251D]">{st.title}</p>
+                        <p className="mt-0.5 text-[11.5px] text-[#818779]">{st.detail}</p>
+                      </div>
+                      <StatusBadge tone={stagePassed ? 'teal' : 'coral'}>
+                        {stagePassed ? 'Đạt' : 'Lỗi'}
+                      </StatusBadge>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div key="cfg-tab" className="vdr-panel-slide flex-1 space-y-3.5 overflow-y-auto p-4">
@@ -518,8 +1000,8 @@ const StudioInner: React.FC = () => {
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="vdr-technical rounded-md bg-[#EEF2E6] px-2 py-0.5 font-medium text-[#44522D]">
-                        {selectedNode.data.stepType}
+                      <span className="rounded-md bg-[#EEF2E6] px-2.5 py-1 text-[11.5px] font-medium text-[#44522D]">
+                        {humanizeStepType(selectedNode.data.stepType).label}
                       </span>
                       <button
                         type="button"
@@ -541,18 +1023,7 @@ const StudioInner: React.FC = () => {
 
                     <div>
                       <label className="mb-1 block text-[11.5px] font-medium text-[#818779]">
-                        Mã bước (node_id)
-                      </label>
-                      <input
-                        value={selectedNode.id}
-                        disabled
-                        className="vdr-input bg-[#FAFAF7] font-mono text-[12px] text-[#818779]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-[11.5px] font-medium text-[#818779]">
-                        Tên hiển thị
+                        Tên bước hiển thị
                       </label>
                       <input
                         value={selectedNode.data.label}
@@ -571,34 +1042,67 @@ const StudioInner: React.FC = () => {
                     </div>
 
                     <div className="space-y-2.5 border-t border-[#E7E9E1] pt-3">
-                      <p className="text-[11px] font-medium uppercase tracking-wider text-[#818779]">
-                        Tham số cấu hình
-                      </p>
-                      {Object.entries(selectedNode.data.config).map(([k, v]) => (
-                        <div key={k}>
-                          <label className="vdr-technical mb-1 block text-[#818779]">{k}</label>
-                          <input
-                            value={String(v)}
-                            onChange={(e) => {
-                              const nextVal = e.target.value;
-                              setNodes((prev) =>
-                                prev.map((n) =>
-                                  n.id === selectedNode.id
-                                    ? {
-                                        ...n,
-                                        data: {
-                                          ...n.data,
-                                          config: { ...n.data.config, [k]: nextVal },
-                                        },
-                                      }
-                                    : n
-                                )
-                              );
-                            }}
-                            className="vdr-input font-mono text-[12px]"
-                          />
-                        </div>
-                      ))}
+                      <div className="flex items-center justify-between">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-[#818779]">
+                          Thiết lập chi tiết
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const key = `param_${Object.keys(selectedNode.data.config).length + 1}`;
+                            setNodes((prev) =>
+                              prev.map((n) =>
+                                n.id === selectedNode.id
+                                  ? {
+                                      ...n,
+                                      data: {
+                                        ...n.data,
+                                        config: { ...n.data.config, [key]: '' },
+                                      },
+                                    }
+                                  : n
+                              )
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#535F3D] hover:underline"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Thêm tham số
+                        </button>
+                      </div>
+                      {Object.keys(selectedNode.data.config).length === 0 ? (
+                        <p className="text-[12px] text-[#818779]">
+                          Bước này dùng thiết lập mặc định an toàn.
+                        </p>
+                      ) : (
+                        Object.entries(selectedNode.data.config).map(([k, v]) => (
+                          <div key={k}>
+                            <label className="mb-1 block text-[11.5px] font-medium text-[#5F655A]">
+                              {k}
+                            </label>
+                            <input
+                              value={String(v)}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                setNodes((prev) =>
+                                  prev.map((n) =>
+                                    n.id === selectedNode.id
+                                      ? {
+                                          ...n,
+                                          data: {
+                                            ...n.data,
+                                            config: { ...n.data.config, [k]: nextVal },
+                                          },
+                                        }
+                                      : n
+                                  )
+                                );
+                              }}
+                              className="vdr-input text-[12.5px]"
+                            />
+                          </div>
+                        ))
+                      )}
                     </div>
                   </>
                 )}
@@ -609,40 +1113,29 @@ const StudioInner: React.FC = () => {
           <button
             type="button"
             onClick={() => setRightOpen(true)}
-            title="Mở Inspector"
+            title="Mở bảng kiểm định"
             className="vdr-focus-ring absolute right-6 top-6 z-10 flex h-9 items-center gap-1.5 rounded-xl border border-[#E7E9E1] bg-white px-3 text-[12px] font-medium text-[#20251D] shadow-card hover:bg-[#F5F6F2]"
           >
             <PanelRightOpen className="h-4 w-4 text-[#596A40]" />
-            Kiểm định 7/7
+            Kiểm định ({passedCount}/7)
           </button>
         )}
       </div>
 
       <ConfirmDialog
         open={publishOpen}
-        title="Ban hành phiên bản quy trình chính thức (v2)?"
-        description="Sơ đồ đã vượt qua đầy đủ các tiêu chí kiểm tra. Sau khi ban hành, phiên bản v2 sẽ được khóa để đảm bảo vận hành ổn định."
+        title={`Ban hành quy trình "${workflowName}"?`}
+        description="Hệ thống sẽ kiểm định đủ 7 tầng an toàn và khóa phiên bản quy trình để sẵn sàng chạy tự động."
         confirmLabel="Xác nhận ban hành"
         onCancel={() => setPublishOpen(false)}
-        onConfirm={() => {
-          publishWorkflowVersion('wf-change-01', 'wfv-change-2');
-          setPublishOpen(false);
-        }}
+        onConfirm={() => void handleConfirmPublish()}
       />
     </div>
   );
 };
 
-export const WorkflowBuilderScreen: React.FC = () =>
-  API_CONFIG.useMockData ? (
-    <ReactFlowProvider>
-      <StudioInner />
-    </ReactFlowProvider>
-  ) : (
-    <div className="space-y-4">
-      <h1 className="vdr-h1 text-[#20251D]">Xưởng thiết kế</h1>
-      <section className="vdr-card p-6 text-[13px] text-[#818779]">
-        Xưởng thiết kế chưa khả dụng trong chế độ Live của bản demo.
-      </section>
-    </div>
-  );
+export const WorkflowBuilderScreen: React.FC = () => (
+  <ReactFlowProvider>
+    <StudioInner />
+  </ReactFlowProvider>
+);

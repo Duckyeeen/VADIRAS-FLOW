@@ -119,6 +119,8 @@ export const businessApi = {
 
   // Workflows & Runs
   listWorkflows: () => apiRequest<{ items?: unknown[] }>('/workflows'),
+  getWorkflow: (workflowId: string) =>
+    apiRequest<Record<string, unknown>>(`/workflows/${workflowId}`),
   createWorkflow: (body: {
     code: string;
     name: string;
@@ -135,6 +137,16 @@ export const businessApi = {
     if (body.description !== undefined) payload.description = body.description;
     return apiRequest<Record<string, unknown>>('/workflows', { method: 'POST', body: payload });
   },
+  createWorkflowVersion: (workflowId: string, graph: Record<string, unknown>) =>
+    apiRequest<Record<string, unknown>>(`/workflows/${workflowId}/versions`, {
+      method: 'POST',
+      body: { graph },
+    }),
+  aiGenerateWorkflow: (body: { prompt: string; request_type: string; workflow_name?: string }) =>
+    apiRequest<Record<string, unknown>>('/workflows/ai-generate', {
+      method: 'POST',
+      body,
+    }),
   getNodeRegistry: () => apiRequest<Record<string, unknown>>('/workflows/node-registry'),
   validateWorkflowGraph: (graph: CleanWorkflowGraphSpec) =>
     apiRequest<Record<string, unknown>>('/workflows/validate', { method: 'POST', body: { graph } }),

@@ -240,6 +240,8 @@ export interface RequestItem {
   sla_urgent?: boolean;
   linked_run_id?: string;
   pii_redacted: boolean;
+  pii_flags?: string[];
+  injection_flags?: string[];
   messages: {
     id: string;
     author: string;
