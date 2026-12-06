@@ -180,13 +180,25 @@ DEMO_ROLES: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 DEMO_USERS = (
-    ("admin@vadiras.local", "Quản trị Hệ thống Demo", "MANAGEMENT", UserKind.EMPLOYEE, None, "0001", "admin"),
-    ("manager@vadiras.local", "Trưởng nhóm Kỹ thuật", "ENGINEERING", UserKind.EMPLOYEE, None, "0002", "department_manager"),
-    ("security@vadiras.local", "Kiểm toán Bảo mật", "SECURITY", UserKind.EMPLOYEE, None, "0003", "security_auditor"),
-    ("worker@vadiras.local", "Kỹ sư Vận hành", "DEVOPS", UserKind.EMPLOYEE, None, "0004", "worker"),
-    ("employee@vadiras.local", "Nhân viên Sản phẩm", "PRODUCT", UserKind.EMPLOYEE, None, "0005", "employee"),
-    ("customer.a@acme.local", "Đại diện Khách hàng Acme", None, UserKind.CUSTOMER_CONTACT, "CUST-ACME", None, "customer_contact"),
-    ("customer.b@globex.local", "Đại diện Khách hàng Globex", None, UserKind.CUSTOMER_CONTACT, "CUST-GLOBEX", None, "customer_contact"),
+    ("admin@vadiras.local", "Nguyễn Quang Minh", "MANAGEMENT", UserKind.EMPLOYEE, None, "0001", "admin"),
+    ("manager@vadiras.local", "Trần Đức Anh", "ENGINEERING", UserKind.EMPLOYEE, None, "0002", "department_manager"),
+    ("security@vadiras.local", "Phạm Thu Hà", "SECURITY", UserKind.EMPLOYEE, None, "0003", "security_auditor"),
+    ("worker@vadiras.local", "Lê Hoàng Nam", "DEVOPS", UserKind.EMPLOYEE, None, "0004", "worker"),
+    ("employee@vadiras.local", "Vũ Ngọc Linh", "PRODUCT", UserKind.EMPLOYEE, None, "0005", "employee"),
+    ("customer.a@acme.local", "Đặng Quốc Bảo", None, UserKind.CUSTOMER_CONTACT, "CUST-ACME", None, "customer_contact"),
+    ("customer.b@globex.local", "Bùi Thanh Thảo", None, UserKind.CUSTOMER_CONTACT, "CUST-GLOBEX", None, "customer_contact"),
+)
+
+_LEGACY_DEMO_FULL_NAMES = frozenset(
+    {
+        "Quản trị Hệ thống Demo",
+        "Trưởng nhóm Kỹ thuật",
+        "Kiểm toán Bảo mật",
+        "Kỹ sư Vận hành",
+        "Nhân viên Sản phẩm",
+        "Đại diện Khách hàng Acme",
+        "Đại diện Khách hàng Globex",
+    }
 )
 
 DEMO_AGENTS = (
@@ -326,8 +338,12 @@ async def seed_demo_data(session: AsyncSession) -> SeedSummary:
             )
             session.add(user)
             await session.flush()
-        elif user.email_verified_at is None:
-            user.email_verified_at = datetime.now(timezone.utc)
+        else:
+            if user.email_verified_at is None:
+                user.email_verified_at = datetime.now(timezone.utc)
+            if user.full_name in _LEGACY_DEMO_FULL_NAMES and user.full_name != full_name:
+                user.full_name = full_name
+            await session.flush()
 
         membership = (
             await session.execute(

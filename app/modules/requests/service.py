@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AuthorizationError, ConflictError, NotFoundError
-from app.modules.identity.models import UserKind
+from app.modules.identity.models import Department, Membership, User, UserKind
 from app.modules.identity.schemas import PaginationMeta
 from app.modules.identity.service import AuthenticatedActor, require_employee, require_permission
 
@@ -90,13 +93,122 @@ def _ensure_request_accessible(actor: AuthenticatedActor, req: Request) -> None:
             )
 
 
-def _to_message_out(message: RequestMessage) -> RequestMessageOut:
-    """Chuyển bản ghi tin nhắn sang khuôn mẫu phản hồi API."""
+@dataclass(frozen=True, slots=True)
+class _RequestIdentityLookup:
+    """Bảng tra cứu nhanh thông tin nhân sự và phòng ban để hiển thị trên hồ sơ yêu cầu."""
+
+    memberships_by_id: dict[str, Membership]
+    users_by_id: dict[str, User]
+    departments_by_id: dict[str, Department]
+
+
+async def _build_request_identity_lookup(
+    session: AsyncSession,
+    requests: list[Request],
+    extra_messages: list[RequestMessage] | None = None,
+) -> _RequestIdentityLookup:
+    """Nạp theo lô thông tin nhân sự gửi yêu cầu, người bình luận và phòng ban liên quan."""
+    membership_ids: set[str] = set()
+    user_ids: set[str] = set()
+    department_ids: set[str] = set()
+
+    for req in requests:
+        if req.requester_membership_id:
+            membership_ids.add(req.requester_membership_id)
+        if req.requester_user_id:
+            user_ids.add(req.requester_user_id)
+        if req.created_by_user_id:
+            user_ids.add(req.created_by_user_id)
+        if req.department_id:
+            department_ids.add(req.department_id)
+        for msg in req.messages or []:
+            if msg.author_membership_id:
+                membership_ids.add(msg.author_membership_id)
+            if msg.author_user_id:
+                user_ids.add(msg.author_user_id)
+
+    for msg in extra_messages or []:
+        if msg.author_membership_id:
+            membership_ids.add(msg.author_membership_id)
+        if msg.author_user_id:
+            user_ids.add(msg.author_user_id)
+
+    memberships_by_id: dict[str, Membership] = {}
+    users_by_id: dict[str, User] = {}
+    departments_by_id: dict[str, Department] = {}
+
+    if membership_ids:
+        mem_rows = (
+            await session.execute(
+                sa.select(Membership)
+                .options(
+                    selectinload(Membership.user),
+                    selectinload(Membership.department),
+                    selectinload(Membership.organization),
+                )
+                .where(Membership.id.in_(membership_ids))
+            )
+        ).scalars().all()
+        for mem in mem_rows:
+            memberships_by_id[mem.id] = mem
+            if mem.user is not None:
+                users_by_id[mem.user.id] = mem.user
+
+    missing_user_ids = user_ids - set(users_by_id.keys())
+    if missing_user_ids:
+        user_rows = (
+            await session.execute(sa.select(User).where(User.id.in_(missing_user_ids)))
+        ).scalars().all()
+        for usr in user_rows:
+            users_by_id[usr.id] = usr
+
+    if department_ids:
+        dept_rows = (
+            await session.execute(sa.select(Department).where(Department.id.in_(department_ids)))
+        ).scalars().all()
+        for dept in dept_rows:
+            departments_by_id[dept.id] = dept
+
+    return _RequestIdentityLookup(
+        memberships_by_id=memberships_by_id,
+        users_by_id=users_by_id,
+        departments_by_id=departments_by_id,
+    )
+
+
+def _to_message_out(
+    message: RequestMessage,
+    *,
+    identity_lookup: _RequestIdentityLookup | None = None,
+) -> RequestMessageOut:
+    """Chuyển bản ghi tin nhắn sang khuôn mẫu phản hồi API kèm tên và phòng ban người gửi."""
+    author_name: str | None = None
+    author_department_name: str | None = None
+
+    if identity_lookup is not None:
+        mem = (
+            identity_lookup.memberships_by_id.get(message.author_membership_id)
+            if message.author_membership_id
+            else None
+        )
+        if mem is not None:
+            author_name = mem.user.full_name if mem.user is not None else None
+            if mem.department is not None:
+                author_department_name = mem.department.name
+            elif mem.user_kind == UserKind.CUSTOMER_CONTACT.value:
+                author_department_name = "Khách hàng"
+        elif message.author_user_id:
+            usr = identity_lookup.users_by_id.get(message.author_user_id)
+            if usr is not None:
+                author_name = usr.full_name
+
     return RequestMessageOut(
         id=message.id,
         request_id=message.request_id,
         author_membership_id=message.author_membership_id,
         author_user_id=message.author_user_id,
+        author_name=author_name,
+        author_department_name=author_department_name,
         body=message.body,
         visibility=message.visibility,
         message_kind=message.message_kind,
@@ -133,6 +245,7 @@ def serialize_request_for_actor(
     *,
     messages: list[RequestMessage] | None = None,
     tasks: list[HumanTask] | None = None,
+    identity_lookup: _RequestIdentityLookup | None = None,
 ) -> RequestCustomerOut | RequestInternalOut:
     """Chọn bộ chuyển đổi đầu ra an toàn tùy theo người xem là khách hàng hay nhân viên.
 
@@ -142,7 +255,7 @@ def serialize_request_for_actor(
     source_messages = messages if messages is not None else list(req.messages)
     if _is_customer(actor):
         visible_messages = [
-            _to_message_out(msg)
+            _to_message_out(msg, identity_lookup=identity_lookup)
             for msg in source_messages
             if msg.visibility == VisibilityLevel.CUSTOMER_VISIBLE.value
         ]
@@ -162,6 +275,59 @@ def serialize_request_for_actor(
             updated_at=req.updated_at,
             messages=visible_messages,
         )
+
+    requester_name: str | None = None
+    requester_department_code: str | None = None
+    requester_department_name: str | None = None
+    requester_login_code: str | None = None
+    department_code: str | None = None
+    department_name: str | None = None
+
+    if identity_lookup is not None:
+        if req.department_id:
+            target_dept = identity_lookup.departments_by_id.get(req.department_id)
+            if target_dept is not None:
+                department_code = target_dept.code
+                department_name = target_dept.name
+
+        req_mem = (
+            identity_lookup.memberships_by_id.get(req.requester_membership_id)
+            if req.requester_membership_id
+            else None
+        )
+        if req_mem is not None:
+            req_user = req_mem.user
+            req_dept = req_mem.department
+            requester_name = req_user.full_name if req_user is not None else None
+            if req_dept is not None:
+                requester_department_code = req_dept.code
+                requester_department_name = req_dept.name
+            elif req_mem.user_kind == UserKind.CUSTOMER_CONTACT.value:
+                requester_department_name = "Khách hàng"
+
+            if (
+                req_mem.organization is not None
+                and req_mem.organization.org_code
+                and req_dept is not None
+                and req_dept.short_code
+                and req_mem.employee_code
+            ):
+                requester_login_code = (
+                    f"{req_mem.organization.org_code}-{req_dept.short_code}-{req_mem.employee_code}"
+                )
+            else:
+                requester_login_code = (
+                    req_mem.employee_code
+                    or req_mem.customer_account_ref
+                    or (req_user.email if req_user is not None else None)
+                )
+        else:
+            lookup_uid = req.requester_user_id or req.created_by_user_id
+            req_user = identity_lookup.users_by_id.get(lookup_uid) if lookup_uid else None
+            if req_user is not None:
+                requester_name = req_user.full_name
+            if req.requester_kind == "CUSTOMER":
+                requester_department_name = "Khách hàng dự án"
 
     source_tasks = tasks if tasks is not None else list(req.human_tasks)
     return RequestInternalOut(
@@ -184,16 +350,24 @@ def serialize_request_for_actor(
         requester_membership_id=req.requester_membership_id,
         requester_user_id=req.requester_user_id,
         requester_project_member_id=req.requester_project_member_id,
+        requester_name=requester_name,
+        requester_department_code=requester_department_code,
+        requester_department_name=requester_department_name,
+        requester_login_code=requester_login_code,
         requester_kind=req.requester_kind,
         customer_account_ref=req.customer_account_ref,
         department_id=req.department_id,
+        department_code=department_code,
+        department_name=department_name,
         proposed_departments=list(req.proposed_departments_json or []),
         due_at=req.due_at,
         content_hash=req.content_hash,
         metadata=dict(req.metadata_json or {}),
         created_at=req.created_at,
         updated_at=req.updated_at,
-        messages=[_to_message_out(msg) for msg in source_messages],
+        messages=[
+            _to_message_out(msg, identity_lookup=identity_lookup) for msg in source_messages
+        ],
         human_tasks=[_to_human_task_out(task) for task in source_tasks],
     )
 
@@ -219,7 +393,8 @@ async def create_request(
         )
         if existing is not None:
             _ensure_request_accessible(actor, existing)
-            return serialize_request_for_actor(actor, existing), False
+            lookup = await _build_request_identity_lookup(session, [existing])
+            return serialize_request_for_actor(actor, existing, identity_lookup=lookup), False
 
     from app.modules.projects import repository as projects_repo
     from app.modules.projects.models import Project, ProjectKind, ProjectStatus
@@ -339,7 +514,8 @@ async def create_request(
         request_id=req.id,
     )
     assert created_req is not None
-    return serialize_request_for_actor(actor, created_req), True
+    lookup = await _build_request_identity_lookup(session, [created_req])
+    return serialize_request_for_actor(actor, created_req, identity_lookup=lookup), True
 
 
 async def list_requests_for_actor(
@@ -379,8 +555,9 @@ async def list_requests_for_actor(
         department_id=department_id,
         priority=priority,
     )
+    lookup = await _build_request_identity_lookup(session, rows)
     return RequestListResponse(
-        items=[serialize_request_for_actor(actor, row) for row in rows],
+        items=[serialize_request_for_actor(actor, row, identity_lookup=lookup) for row in rows],
         pagination=PaginationMeta(page=page, page_size=page_size, total=total),
     )
 
@@ -402,7 +579,8 @@ async def get_request_detail_for_actor(
     if req is None:
         raise NotFoundError("Không tìm thấy yêu cầu.", code="REQUEST_NOT_FOUND")
     _ensure_request_accessible(actor, req)
-    return serialize_request_for_actor(actor, req)
+    lookup = await _build_request_identity_lookup(session, [req])
+    return serialize_request_for_actor(actor, req, identity_lookup=lookup)
 
 
 async def update_request_for_actor(
@@ -458,7 +636,8 @@ async def update_request_for_actor(
         request_id=req.id,
     )
     assert refreshed is not None
-    result = serialize_request_for_actor(actor, refreshed)
+    lookup = await _build_request_identity_lookup(session, [refreshed])
+    result = serialize_request_for_actor(actor, refreshed, identity_lookup=lookup)
     assert isinstance(result, RequestInternalOut)
     return result
 
@@ -500,7 +679,8 @@ async def add_message_to_request(
     session.add(msg)
     await session.commit()
     await session.refresh(msg)
-    return _to_message_out(msg)
+    lookup = await _build_request_identity_lookup(session, [], extra_messages=[msg])
+    return _to_message_out(msg, identity_lookup=lookup)
 
 
 async def submit_clarification_answer(
@@ -549,7 +729,8 @@ async def submit_clarification_answer(
         request_id=req.id,
     )
     assert refreshed is not None
-    return serialize_request_for_actor(actor, refreshed)
+    lookup = await _build_request_identity_lookup(session, [refreshed])
+    return serialize_request_for_actor(actor, refreshed, identity_lookup=lookup)
 
 
 async def create_human_task_for_request(

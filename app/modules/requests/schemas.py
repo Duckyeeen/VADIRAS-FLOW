@@ -94,6 +94,8 @@ class RequestMessageOut(ContractModel):
     request_id: str
     author_membership_id: str | None
     author_user_id: str | None = None
+    author_name: str | None = None
+    author_department_name: str | None = None
     body: str
     visibility: str
     message_kind: str
@@ -163,9 +165,15 @@ class RequestInternalOut(ContractModel):
     requester_membership_id: str | None
     requester_user_id: str | None = None
     requester_project_member_id: str | None = None
+    requester_name: str | None = None
+    requester_department_code: str | None = None
+    requester_department_name: str | None = None
+    requester_login_code: str | None = None
     requester_kind: str
     customer_account_ref: str | None
     department_id: str | None
+    department_code: str | None = None
+    department_name: str | None = None
     proposed_departments: list[str]
     due_at: datetime | None
     content_hash: str
