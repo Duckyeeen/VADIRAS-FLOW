@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -31,6 +33,28 @@ def test_vercel_json_and_entrypoint_valid() -> None:
     assert ("/api/(.*)", "/api/index.py") in destinations
     assert ("/health/(.*)", "/api/index.py") in destinations
     assert any(item["destination"] == "/index.html" for item in rewrites)
+
+
+def test_vercel_entrypoint_imports_without_optional_heavy_packages() -> None:
+    """Xác nhận `api.index` nạp thành công khi thiếu `temporalio`, `pgvector`, `openai`, `rank_bm25`."""
+    probe = (
+        "import sys\n"
+        "for mod in ('temporalio', 'temporalio.client', 'temporalio.service', "
+        "'temporalio.exceptions', 'pgvector', 'pgvector.sqlalchemy', 'openai', 'rank_bm25'):\n"
+        "    sys.modules[mod] = None\n"
+        "import api.index\n"
+        "assert api.index.app is not None\n"
+        "print('OK')\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stderr={proc.stderr}\nstdout={proc.stdout}"
+    assert "OK" in proc.stdout
 
 
 def test_settings_vercel_defaults(monkeypatch: pytest.MonkeyPatch) -> None:

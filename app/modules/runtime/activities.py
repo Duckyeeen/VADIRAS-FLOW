@@ -8,8 +8,34 @@ from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from temporalio import activity
-from temporalio.exceptions import ApplicationError
+
+try:
+    from temporalio import activity
+    from temporalio.exceptions import ApplicationError
+except ImportError:  # pragma: no cover - môi trường serverless không cài temporalio
+    class _ActivityShim:
+        @staticmethod
+        def defn(*_args: Any, **_kwargs: Any):
+            def _decorator(fn: Any) -> Any:
+                return fn
+
+            return _decorator
+
+    activity = _ActivityShim()  # type: ignore[assignment]
+
+    class ApplicationError(Exception):  # type: ignore[no-redef]
+        """Ngoại lệ giữ chỗ tương thích chữ ký `temporalio.exceptions.ApplicationError`."""
+
+        def __init__(
+            self,
+            message: str,
+            *args: Any,
+            type: str | None = None,  # noqa: A002
+            non_retryable: bool = False,
+        ) -> None:
+            super().__init__(message, *args)
+            self.type = type
+            self.non_retryable = non_retryable
 
 from app.core.errors import AuthorizationError, ConflictError, ValidationAppError
 from app.modules.ai_intelligence.prompts.registry import PromptRegistry
