@@ -348,7 +348,13 @@ export const DashboardScreen: React.FC = () => {
       rawStatus === 'CONNECTED' ||
       rawStatus === 'HEALTHY' ||
       rawStatus === 'ACTIVE';
-    const mode = asStr(gh.mode || gh.auth_mode, 'GitHub App');
+    const rawMode = asStr(gh.mode || gh.auth_mode, '');
+    const modeLabel =
+      rawMode.toLowerCase() === 'mock'
+        ? 'Môi trường thử nghiệm'
+        : rawMode.toLowerCase() === 'live' || rawMode.toLowerCase() === 'github_app'
+        ? 'Kết nối trực tiếp'
+        : 'Ứng dụng GitHub';
     const lastSync = asStr(gh.last_reconciled_at || gh.last_synced_at || gh.updated_at);
     const syncText = lastSync
       ? `Đồng bộ: ${new Date(lastSync).toLocaleString('vi-VN')}`
@@ -358,7 +364,7 @@ export const DashboardScreen: React.FC = () => {
     return {
       connected,
       statusLabel: connected ? 'Đã kết nối' : hasStatus ? 'Chưa kết nối' : 'Chưa cấu hình',
-      subtitle: `${mode} · ${syncText}`,
+      subtitle: `${modeLabel} · ${syncText}`,
     };
   }, [useMock, liveMetrics.githubStatus]);
 
@@ -494,7 +500,7 @@ export const DashboardScreen: React.FC = () => {
           value={overviewData.verifiedRequests}
           subtitle={`${overviewData.verificationRate.pct.toFixed(1).replace('.', ',')}% · ${
             overviewData.verificationRate.numerator
-          }/${overviewData.verificationRate.denominator} VERIFIED`}
+          }/${overviewData.verificationRate.denominator} đã xác minh`}
           icon={<CheckCircle2 className="h-[17px] w-[17px]" strokeWidth={1.75} />}
         />
         <MetricCard
@@ -946,7 +952,7 @@ export const DashboardScreen: React.FC = () => {
           <PanelCard
             className="md:col-span-3 xl:col-span-3"
             title="Chi phí AI"
-            subtitle={`${costData.totalCalls} lượt gọi LLM`}
+            subtitle={`${costData.totalCalls} lượt xử lý AI`}
             icon={<Coins className="h-4 w-4" strokeWidth={1.75} />}
             accent="violet"
           >
@@ -954,7 +960,7 @@ export const DashboardScreen: React.FC = () => {
               <div className="flex items-center justify-between rounded-xl bg-[#F7F8F4] px-3 py-2 text-[12px]">
                 <span className="inline-flex items-center gap-2 font-medium text-[#20251D]">
                   <span className="h-2 w-2 rounded-full bg-[#3C9A7B]" />
-                  ACTUAL
+                  Chi phí thực tế
                 </span>
                 <span className="vdr-tnum font-mono font-medium text-[#20251D]">
                   ${costData.actualUsd.toFixed(2)}
@@ -963,7 +969,7 @@ export const DashboardScreen: React.FC = () => {
               <div className="flex items-center justify-between rounded-xl bg-[#F2EFFA] px-3 py-2 text-[12px]">
                 <span className="inline-flex items-center gap-2 font-medium text-[#5E4B99]">
                   <span className="h-2 w-2 rounded-full bg-[#8B78C5]" />
-                  ESTIMATED
+                  Ước tính
                 </span>
                 <span className="vdr-tnum font-mono font-medium text-[#5E4B99]">
                   ${costData.estimatedUsd.toFixed(2)}
@@ -972,7 +978,7 @@ export const DashboardScreen: React.FC = () => {
               <div className="flex items-center justify-between rounded-xl bg-[#F7F8F4] px-3 py-2 text-[12px]">
                 <span className="inline-flex items-center gap-2 font-medium text-[#6C7365]">
                   <span className="h-2 w-2 rounded-full bg-[#A6AD87]" />
-                  UNKNOWN
+                  Chưa thống kê
                 </span>
                 <span className="vdr-tnum font-mono text-[#6C7365]">
                   {costData.unknownCalls} lượt

@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
-  Copy,
   History,
   Lock,
   MoreHorizontal,
@@ -33,7 +32,6 @@ export const WorkflowListScreen: React.FC = () => {
     publishWorkflowVersion,
     startWorkflowRun,
     hasPermission,
-    notify,
   } = useWorkspace();
 
   const [typeFilter, setTypeFilter] = useState<'ALL' | RequestType>('ALL');
@@ -68,11 +66,6 @@ export const WorkflowListScreen: React.FC = () => {
   );
 
   const selected = filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null;
-
-  const copyHash = (hash: string) => {
-    navigator.clipboard?.writeText(hash).catch(() => undefined);
-    notify({ type: 'info', title: 'Đã sao chép mã băm SHA-256' });
-  };
 
   return (
     <div className="space-y-5">
@@ -290,7 +283,15 @@ export const WorkflowListScreen: React.FC = () => {
         <PanelCard
           className="vdr-panel-slide md:col-span-6 xl:col-span-4"
           title="Chi tiết phiên bản"
-          subtitle={selected ? `${selected.code} · ${selected.domain_pack}` : undefined}
+          subtitle={
+            selected
+              ? `${selected.code} · ${
+                  selected.domain_pack === 'enterprise_core'
+                    ? 'Bộ quy trình doanh nghiệp'
+                    : selected.domain_pack
+                }`
+              : undefined
+          }
           icon={<History className="h-4 w-4" strokeWidth={1.75} />}
           accent="olive"
           action={
@@ -354,17 +355,10 @@ export const WorkflowListScreen: React.FC = () => {
 
                     {ver.content_hash ? (
                       <div className="mt-2.5 flex items-center justify-between rounded-lg border border-[#E7E9E1] bg-white px-2.5 py-1.5">
-                        <span className="vdr-technical truncate text-[#5F655A]">
-                          SHA-256: {ver.content_hash}
+                        <span className="text-[11.5px] font-medium text-[#2F7D63]">
+                          Đã niêm phong toàn vẹn
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => copyHash(ver.content_hash!)}
-                          aria-label="Sao chép SHA-256"
-                          className="vdr-focus-ring rounded p-1 text-[#818779] hover:bg-[#F0F2EA] hover:text-[#20251D]"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
+                        <span className="text-[11px] text-[#818779]">Bản chính thức</span>
                       </div>
                     ) : null}
 
@@ -422,7 +416,7 @@ export const WorkflowListScreen: React.FC = () => {
 
               <div className="flex items-center gap-2 rounded-xl border border-[#C7E6DA] bg-[#EAF6F1] px-3.5 py-2.5 text-[12px] text-[#266B55]">
                 <Lock className="h-3.5 w-3.5 shrink-0" />
-                Phiên bản đã ban hành được khóa bất biến bằng SHA-256.
+                Phiên bản đã ban hành được khóa bất biến để đảm bảo nhất quán khi vận hành.
               </div>
             </div>
           )}
@@ -431,8 +425,8 @@ export const WorkflowListScreen: React.FC = () => {
 
       <ConfirmDialog
         open={Boolean(runTarget)}
-        title={runTarget ? `Khởi chạy ${runTarget.code}` : ''}
-        description="Chọn yêu cầu nghiệp vụ (request_id) để gửi lệnh khởi chạy kèm Idempotency-Key."
+        title={runTarget ? `Khởi chạy ${runTarget.name || runTarget.code}` : ''}
+        description="Chọn yêu cầu cần xử lý để bắt đầu chạy quy trình tự động."
         confirmLabel="Khởi chạy ngay"
         onCancel={() => setRunTarget(null)}
         onConfirm={() => {
@@ -448,7 +442,7 @@ export const WorkflowListScreen: React.FC = () => {
         <div className="space-y-3">
           <div>
             <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-              Yêu cầu liên kết (request_id) *
+              Yêu cầu liên kết *
             </label>
             <select
               value={runRequestId}
@@ -464,7 +458,7 @@ export const WorkflowListScreen: React.FC = () => {
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-              Ghi chú đầu vào (trigger_input · tùy chọn)
+              Ghi chú đầu vào (tùy chọn)
             </label>
             <input
               value={runTriggerNote}
@@ -480,10 +474,10 @@ export const WorkflowListScreen: React.FC = () => {
         open={Boolean(publishTarget)}
         title={
           publishTarget
-            ? `Ban hành ${publishTarget.wf.code} (v${publishTarget.versionNumber})?`
+            ? `Ban hành ${publishTarget.wf.name || publishTarget.wf.code} (v${publishTarget.versionNumber})?`
             : ''
         }
-        description="Phiên bản sau khi ban hành sẽ được khóa bất biến bằng mã băm SHA-256 và sẵn sàng cho Temporal thực thi."
+        description="Sau khi ban hành, phiên bản này sẽ được khóa bất biến và sẵn sàng để đội ngũ vận hành kích hoạt."
         confirmLabel="Xác nhận ban hành"
         onCancel={() => setPublishTarget(null)}
         onConfirm={() => {

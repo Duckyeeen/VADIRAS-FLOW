@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Code2,
-  Copy,
   ListChecks,
   Lock,
   Scale,
@@ -138,11 +137,6 @@ export const ApprovalCenterScreen: React.FC = () => {
   const selected = filtered.find((a) => a.id === selectedId) ?? filtered[0] ?? null;
   const authCheck = selected ? canDecideApproval(selected) : { allowed: false };
 
-  const copyValue = (text: string, label: string) => {
-    navigator.clipboard?.writeText(text).catch(() => undefined);
-    notify({ type: 'info', title: `Đã sao chép ${label}` });
-  };
-
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -185,8 +179,8 @@ export const ApprovalCenterScreen: React.FC = () => {
         <BentoGrid columns={12} className="vdr-panel-slide">
           <PanelCard
             className="md:col-span-6 xl:col-span-6"
-            title="Đánh giá trước quyết định chính sách"
-            subtitle="POST /api/v1/governance/evaluate"
+            title="Kiểm tra quy tắc phê duyệt"
+            subtitle="Đánh giá mức rủi ro và điều kiện phê duyệt trước khi thực hiện"
             icon={<Scale className="h-4 w-4" strokeWidth={1.75} />}
             accent="olive"
           >
@@ -194,18 +188,18 @@ export const ApprovalCenterScreen: React.FC = () => {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-                    Mã tác nhân (actor_id) *
+                    Mã nhân sự hoặc trợ lý *
                   </label>
                   <input
                     value={evalActorId}
                     onChange={(e) => setEvalActorId(e.target.value)}
-                    placeholder="mem-m-0001"
-                    className="vdr-input font-mono text-[12.5px]"
+                    placeholder="Ví dụ: VDR-M-0001"
+                    className="vdr-input text-[12.5px]"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-                    Loại tác nhân (actor_type)
+                    Đối tượng thực hiện
                   </label>
                   <select
                     value={evalActorType}
@@ -333,22 +327,21 @@ export const ApprovalCenterScreen: React.FC = () => {
                         : 'teal'
                     }
                   >
-                    {evalResult.decision}
+                    {evalResult.decision === 'DENY'
+                      ? 'Từ chối thực hiện'
+                      : evalResult.decision === 'REQUIRE_APPROVAL'
+                      ? 'Cần cấp quản lý phê duyệt'
+                      : 'Cho phép thực hiện'}
                   </StatusBadge>
                   <StatusBadge tone="neutral">Rủi ro: {evalResult.risk_level}</StatusBadge>
                 </div>
                 <p className="text-[#20251D]">{evalResult.reason}</p>
-                <p className="vdr-technical text-[#6C7365]">
-                  required_role: {evalResult.required_role} · policy_version: {evalResult.policy_version}
+                <p className="text-[#6C7365]">
+                  Vai trò xét duyệt: {evalResult.required_role} · Phiên bản quy tắc: {evalResult.policy_version}
                 </p>
                 {evalResult.triggered_rules.length > 0 ? (
-                  <p className="vdr-technical text-[#6C7365]">
-                    Quy tắc: {evalResult.triggered_rules.join(', ')}
-                  </p>
-                ) : null}
-                {evalResult.parameter_hash ? (
-                  <p className="vdr-technical break-all text-[#6C7365]">
-                    parameter_hash: {evalResult.parameter_hash}
+                  <p className="text-[#6C7365]">
+                    Quy tắc áp dụng: {evalResult.triggered_rules.join(', ')}
                   </p>
                 ) : null}
               </div>
@@ -667,54 +660,48 @@ export const ApprovalCenterScreen: React.FC = () => {
                           </div>
                           <div>
                             <p className="text-[#818779]">Resource Scope</p>
-                            <p className="vdr-technical mt-0.5 text-[#20251D]">
-                              {selected.resource_scope}
+                            <p className="mt-0.5 text-[#20251D]">
+                              {selected.resource_scope === 'enterprise'
+                                ? 'Toàn doanh nghiệp'
+                                : selected.resource_scope === 'personal'
+                                ? 'Không gian cá nhân'
+                                : 'Dự án khách hàng'}
                             </p>
                           </div>
                           <div>
-                            <p className="text-[#818779]">Policy Version</p>
-                            <p className="vdr-technical mt-0.5 text-[#20251D]">
+                            <p className="text-[#818779]">Phiên bản quy tắc</p>
+                            <p className="mt-0.5 text-[#20251D]">
                               {selected.policy_version}
                             </p>
                           </div>
                           <div className="sm:col-span-2">
-                            <p className="text-[#818779]">Parameter Hash (SHA-256)</p>
-                            <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-[#E7E9E1] bg-white px-3 py-1.5">
-                              <span className="vdr-technical truncate text-[#20251D]">
-                                {selected.parameter_hash}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => copyValue(selected.parameter_hash, 'SHA-256')}
-                                className="vdr-btn-secondary h-7 shrink-0 px-2.5 text-[11.5px]"
-                              >
-                                <Copy className="h-3 w-3" />
-                                Sao chép
-                              </button>
-                            </div>
+                            <p className="text-[#818779]">Trạng thái toàn vẹn dữ liệu</p>
+                            <p className="mt-1 text-[12px] font-medium text-[#2F7D63]">
+                              Thông tin đề xuất được khóa toàn vẹn trước khi phê duyệt.
+                            </p>
                           </div>
                         </div>
                       </ExpandablePanel>
 
                       <ExpandablePanel
-                        title="Tham số thực thi (JSON)"
-                        subtitle="Chỉ đọc · SHA-256"
+                        title="Chi tiết đề xuất cần duyệt"
+                        subtitle="Thông tin tóm tắt"
                         leading={<Code2 className="h-4 w-4 text-[#647FCE]" />}
-                        trailingAction={
-                          <button
-                            type="button"
-                            onClick={() =>
-                              copyValue(JSON.stringify(selected.parameters, null, 2), 'JSON tham số')
-                            }
-                            className="vdr-btn-secondary h-7 px-2.5 text-[11.5px]"
-                          >
-                            Sao chép
-                          </button>
-                        }
                       >
-                        <pre className="vdr-technical overflow-x-auto rounded-lg border border-[#E7E9E1] bg-white p-3 text-[#20251D]">
-                          {JSON.stringify(selected.parameters, null, 2)}
-                        </pre>
+                        {Object.keys(selected.parameters || {}).length > 0 ? (
+                          <div className="divide-y divide-[#E7E9E1] rounded-lg border border-[#E7E9E1] bg-white">
+                            {Object.entries(selected.parameters).map(([k, v]) => (
+                              <div key={k} className="flex items-start justify-between gap-3 px-3 py-2 text-[12px]">
+                                <span className="text-[#818779]">{k.replace(/_/g, ' ')}</span>
+                                <span className="text-right font-medium text-[#20251D]">
+                                  {typeof v === 'object' ? 'Đã đính kèm cấu hình' : String(v)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[12px] text-[#818779]">Không có tham số bổ sung.</p>
+                        )}
                       </ExpandablePanel>
                     </div>
                   </div>

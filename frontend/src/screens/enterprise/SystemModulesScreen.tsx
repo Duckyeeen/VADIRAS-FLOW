@@ -179,14 +179,14 @@ const MOCK_MEMORIES: MemoryCardRow[] = [
     title: 'Chính sách phạm vi kho lưu trữ GitHub',
     cls: 'GOVERNANCE_POLICY',
     scope: 'Toàn tổ chức',
-    snippet: 'Mọi node CONNECTOR_ACTION bắt buộc chỉ định repo cụ thể, cấm sử dụng wildcard (*).',
+    snippet: 'Mọi bước tích hợp hệ thống bên ngoài bắt buộc chỉ định đúng kho lưu trữ được cấp phép.',
   },
   {
     id: 'mem-3',
     title: 'Hướng dẫn tiếp nhận dự án khách hàng mới',
     cls: 'ONBOARDING_PLAYBOOK',
     scope: 'Hỗ trợ KH',
-    snippet: 'Gửi lời mời dự án qua /customer/invitations sau khi tạo không gian dự án cô lập.',
+    snippet: 'Gửi lời mời tham gia dự án trực tiếp tới khách hàng ngay sau khi khởi tạo không gian dự án.',
   },
 ];
 
@@ -251,7 +251,7 @@ export const MemoryScreen: React.FC = () => {
       <div>
         <h1 className="vdr-h1 text-[#20251D]">Kho tri thức</h1>
         <p className="mt-1 text-[13.5px] text-[#818779]">
-          Tra cứu bộ nhớ ngữ nghĩa doanh nghiệp trên pgvector có lọc quyền truy cập (`GET /api/v1/memory/search`).
+          Tra cứu tài liệu nghiệp vụ và kinh nghiệm xử lý đã được AI tổng hợp theo đúng quyền truy cập của bạn.
         </p>
       </div>
 
@@ -281,7 +281,7 @@ export const MemoryScreen: React.FC = () => {
       {memories.length === 0 ? (
         <div className="vdr-card p-6 text-center text-[13px] text-[#818779]">
           {loading
-            ? 'Đang truy vấn bộ nhớ ngữ nghĩa từ PostgreSQL pgvector...'
+            ? 'Đang tìm kiếm trong kho tri thức AI...'
             : 'Không tìm thấy mục tri thức phù hợp với từ khóa hiện tại.'}
         </div>
       ) : (
@@ -309,15 +309,26 @@ export const OrganizationScreen: React.FC = () => {
   const { activeContext, liveMetrics, isHydrating } = useWorkspace();
   const useMock = API_CONFIG.useMockData;
 
+  const roleBadgeLabel = (rawRole: string) => {
+    const r = rawRole.trim().toLowerCase();
+    if (r === 'admin') return 'Quản trị viên';
+    if (r === 'department_manager') return 'Trưởng phòng';
+    if (r === 'security_auditor') return 'Kiểm toán bảo mật';
+    if (r === 'worker') return 'Chuyên viên vận hành';
+    if (r === 'employee') return 'Nhân viên';
+    if (r === 'customer_contact') return 'Đại diện khách hàng';
+    return 'Thành viên';
+  };
+
   const members = useMemo(() => {
     if (useMock) {
       return [
-        { code: 'VDR-M-0001', name: 'Quản trị Hệ thống Demo', dept: 'Ban quản lý', role: 'admin' },
-        { code: 'VDR-E-0002', name: 'Trưởng phòng Kỹ thuật', dept: 'Kỹ thuật', role: 'department_manager' },
-        { code: 'VDR-C-0003', name: 'Kiểm toán Bảo mật', dept: 'An toàn TT', role: 'security_auditor' },
-        { code: 'VDR-D-0004', name: 'Kỹ sư Vận hành', dept: 'Hạ tầng', role: 'worker' },
-        { code: 'VDR-P-0005', name: 'Nhân viên Sản phẩm', dept: 'Sản phẩm', role: 'employee' },
-        { code: 'VDR-S-0006', name: 'Chuyên viên Hỗ trợ KH', dept: 'Hỗ trợ KH', role: 'worker' },
+        { code: 'VDR-M-0001', name: 'Nguyễn Quang Minh', dept: 'Ban quản lý', role: roleBadgeLabel('admin') },
+        { code: 'VDR-E-0002', name: 'Trần Đức Anh', dept: 'Kỹ thuật', role: roleBadgeLabel('department_manager') },
+        { code: 'VDR-C-0003', name: 'Phạm Thu Hà', dept: 'An toàn TT', role: roleBadgeLabel('security_auditor') },
+        { code: 'VDR-D-0004', name: 'Lê Hoàng Nam', dept: 'Hạ tầng', role: roleBadgeLabel('worker') },
+        { code: 'VDR-P-0005', name: 'Vũ Ngọc Linh', dept: 'Sản phẩm', role: roleBadgeLabel('employee') },
+        { code: 'VDR-S-0006', name: 'Hoàng Gia Khánh', dept: 'Hỗ trợ KH', role: roleBadgeLabel('worker') },
       ];
     }
     return liveMetrics.orgUsers.map((raw, idx) => {
@@ -332,7 +343,7 @@ export const OrganizationScreen: React.FC = () => {
         code: fullCode,
         name: asStr(u.full_name, asStr(u.email, 'Nhân sự')),
         dept: asStr(dept.name, 'Chưa gắn phòng ban'),
-        role: roles[0] || asStr(u.user_kind, 'member'),
+        role: roleBadgeLabel(roles[0] || asStr(u.user_kind, 'member')),
       };
     });
   }, [useMock, liveMetrics.orgUsers]);

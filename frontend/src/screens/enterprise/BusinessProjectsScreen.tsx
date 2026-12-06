@@ -17,6 +17,7 @@ import { BentoGrid, DataTableCard, PanelCard } from '../../components/bento';
 import { ConfirmDialog } from '../../components/motion';
 import { StatusBadge } from '../../components/shell/StatusBadge';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { formatFriendlyDate } from '../../lib/humanize';
 import type {
   BusinessProjectInvitation,
   BusinessProjectItem,
@@ -109,12 +110,20 @@ export const BusinessProjectsScreen: React.FC = () => {
   const canManageInvites = hasPermission('project_invitations:manage');
   const canManageMembers = hasPermission('project_members:manage');
 
-  const [projects, setProjects] = useState<BusinessProjectItem[]>(INITIAL_PROJECTS);
-  const [invitations, setInvitations] = useState<BusinessProjectInvitation[]>(INITIAL_INVITATIONS);
-  const [members, setMembers] = useState<BusinessProjectMember[]>(INITIAL_MEMBERS);
+  const [projects, setProjects] = useState<BusinessProjectItem[]>(
+    API_CONFIG.useMockData ? INITIAL_PROJECTS : []
+  );
+  const [invitations, setInvitations] = useState<BusinessProjectInvitation[]>(
+    API_CONFIG.useMockData ? INITIAL_INVITATIONS : []
+  );
+  const [members, setMembers] = useState<BusinessProjectMember[]>(
+    API_CONFIG.useMockData ? INITIAL_MEMBERS : []
+  );
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | BusinessProjectStatus>('ALL');
-  const [selectedId, setSelectedId] = useState<string>(INITIAL_PROJECTS[0].id);
+  const [selectedId, setSelectedId] = useState<string>(
+    API_CONFIG.useMockData ? INITIAL_PROJECTS[0].id : ''
+  );
   const [detailTab, setDetailTab] = useState<'overview' | 'invitations' | 'members'>('overview');
 
   // Create / Edit Project Modal
@@ -138,12 +147,17 @@ export const BusinessProjectsScreen: React.FC = () => {
     businessApi
       .listProjects()
       .then((res) => {
-        if (Array.isArray(res.items) && res.items.length > 0) {
-          setProjects(res.items);
-          setSelectedId(res.items[0].id);
+        const items = res.items;
+        if (Array.isArray(items)) {
+          setProjects(items);
+          setSelectedId((prev) =>
+            prev && items.some((item) => item.id === prev) ? prev : items[0]?.id ?? ''
+          );
         }
       })
       .catch((err) => {
+        setProjects([]);
+        setSelectedId('');
         const parsed = getErrorUserMessage(err);
         notify({ type: 'error', title: parsed.title, description: parsed.description });
       });
@@ -470,7 +484,7 @@ export const BusinessProjectsScreen: React.FC = () => {
                   {selected.has_requests && !isQuarantine ? (
                     <div className="flex items-start gap-2 rounded-xl border border-[#E7E9E1] bg-[#F7F8F4] p-3 text-[12px] text-[#5F655A]">
                       <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#818779]" />
-                      Dự án đã phát sinh yêu cầu — trường <span className="font-mono">customer_account_ref</span> được khóa bất biến.
+                      Dự án đã phát sinh yêu cầu — mã định danh khách hàng được khóa cố định.
                     </div>
                   ) : null}
 
@@ -524,9 +538,14 @@ export const BusinessProjectsScreen: React.FC = () => {
                               <Mail className="h-3.5 w-3.5 text-[#818779]" />
                               {inv.invited_email}
                             </p>
-                            <p className="vdr-technical mt-0.5 text-[11px] text-[#818779]">
-                              {inv.role} · Hết hạn: {inv.expires_at}
-                              {inv.seen_at ? ` · Đã xem: ${inv.seen_at}` : ''}
+                            <p className="mt-0.5 text-[11.5px] text-[#818779]">
+                              {inv.role === 'CUSTOMER_ADMIN'
+                                ? 'Quản trị dự án'
+                                : inv.role === 'CUSTOMER_VIEWER'
+                                ? 'Người xem'
+                                : 'Thành viên dự án'}{' '}
+                              · Hết hạn: {formatFriendlyDate(inv.expires_at)}
+                              {inv.seen_at ? ` · Đã xem: ${formatFriendlyDate(inv.seen_at)}` : ''}
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
@@ -539,7 +558,15 @@ export const BusinessProjectsScreen: React.FC = () => {
                                   : 'neutral'
                               }
                             >
-                              {inv.status}
+                              {inv.status === 'accepted'
+                                ? 'Đã chấp nhận'
+                                : inv.status === 'pending'
+                                ? 'Chờ phản hồi'
+                                : inv.status === 'declined'
+                                ? 'Đã từ chối'
+                                : inv.status === 'revoked'
+                                ? 'Đã thu hồi'
+                                : 'Hết hạn'}
                             </StatusBadge>
                             {inv.status === 'pending' && canManageInvites ? (
                               <button
@@ -606,7 +633,7 @@ export const BusinessProjectsScreen: React.FC = () => {
       <ConfirmDialog
         open={createOpen}
         title="Tạo dự án khách hàng mới"
-        description="Tạo không gian phối hợp cô lập với khách hàng (POST /api/v1/business/projects)."
+        description="Tạo không gian phối hợp riêng biệt để khách hàng gửi yêu cầu và theo dõi tiến độ."
         confirmLabel="Tạo dự án"
         onCancel={() => setCreateOpen(false)}
         onConfirm={handleCreateProject}
@@ -626,7 +653,7 @@ export const BusinessProjectsScreen: React.FC = () => {
             </div>
             <div>
               <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-                Mã khách hàng (customer_account_ref) *
+                Mã định danh khách hàng *
               </label>
               <input
                 value={formRef}
@@ -689,9 +716,9 @@ export const BusinessProjectsScreen: React.FC = () => {
                 onChange={(e) => setInviteRole(e.target.value as CustomerProjectRole)}
                 className="vdr-input"
               >
-                <option value="CUSTOMER_MEMBER">CUSTOMER_MEMBER</option>
-                <option value="CUSTOMER_ADMIN">CUSTOMER_ADMIN</option>
-                <option value="CUSTOMER_VIEWER">CUSTOMER_VIEWER</option>
+                <option value="CUSTOMER_MEMBER">Thành viên dự án</option>
+                <option value="CUSTOMER_ADMIN">Quản trị dự án</option>
+                <option value="CUSTOMER_VIEWER">Người xem</option>
               </select>
             </div>
             <div>

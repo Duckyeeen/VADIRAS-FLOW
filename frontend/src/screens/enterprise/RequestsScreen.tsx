@@ -19,6 +19,21 @@ import {
 } from '../../types/backend';
 import { ConfirmDialog } from '../../components/motion';
 import { StatusBadge } from '../../components/shell/StatusBadge';
+import {
+  VisualPipelineCanvas,
+  type VisualStepNode,
+} from '../../components/automation/VisualPipelineCanvas';
+import {
+  formatDepartmentLabel,
+  formatPersonDepartment,
+  humanizeAgentRole,
+  humanizeDepartment,
+  humanizePriority,
+  humanizeRequestType,
+  humanizeRiskLevel,
+  humanizeVerificationOutcome,
+  sanitizeAnalysisSummary,
+} from '../../lib/humanize';
 
 const TYPE_LABEL: Record<RequestType, string> = {
   INCIDENT: 'Sự cố',
@@ -168,6 +183,8 @@ export const RequestsScreen: React.FC = () => {
         department_code: user.department_code || 'ENGINEERING',
         department_name: user.department_name || 'Kỹ thuật',
         requester_name: user.full_name || 'Thành viên',
+        requester_department_code: user.department_code || 'ENGINEERING',
+        requester_department_name: user.department_name || 'Kỹ thuật',
         requester_code: user.login_code || '—',
       });
       setNewTitle('');
@@ -195,7 +212,7 @@ export const RequestsScreen: React.FC = () => {
       notify({
         type: 'success',
         title: `Đã tiếp nhận yêu cầu ${reqNum}`,
-        description: `Idempotency-Key: ${createIdempotencyKeyState.slice(0, 12)}…`,
+        description: 'Yêu cầu đã được đưa vào hàng đợi xử lý an toàn.',
       });
       setNewTitle('');
       setNewDesc('');
@@ -362,8 +379,11 @@ export const RequestsScreen: React.FC = () => {
                           <p className="line-clamp-2 font-medium text-[#20251D]" title={req.title}>
                             {req.title}
                           </p>
-                          <p className="vdr-technical mt-0.5 text-[#818779]">
-                            {req.request_number} · {TYPE_LABEL[req.request_type] ?? req.request_type}
+                          <p className="mt-0.5 text-[12px] text-[#818779]">
+                            {req.request_number} · {TYPE_LABEL[req.request_type] ?? req.request_type} ·{' '}
+                            <span className="text-[#5F655A]">
+                              {formatPersonDepartment(req.requester_name, req.requester_department_name)}
+                            </span>
                           </p>
                         </td>
                         <td className="px-3 py-3.5 text-[#20251D]">{req.department_name}</td>
@@ -432,15 +452,21 @@ export const RequestsScreen: React.FC = () => {
               </h2>
 
               <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E7E9E1] bg-[#FAFAF7] p-3.5 text-[12.5px]">
-                <div>
-                  <p className="text-[11px] text-[#818779]">Phòng tiếp nhận</p>
-                  <p className="mt-0.5 font-medium text-[#20251D]">{selected.department_name}</p>
+                <div className="col-span-2 rounded-lg border border-[#E2E6DA] bg-white px-3 py-2.5">
+                  <p className="text-[11px] text-[#818779]">Nhân sự gửi yêu cầu</p>
+                  <p className="mt-0.5 font-semibold text-[#20251D]">
+                    {formatPersonDepartment(selected.requester_name, selected.requester_department_name)}
+                  </p>
+                  {selected.requester_code && selected.requester_code !== '—' ? (
+                    <p className="mt-0.5 text-[11px] text-[#818779]">
+                      Mã định danh: {selected.requester_code}
+                    </p>
+                  ) : null}
                 </div>
                 <div>
-                  <p className="text-[11px] text-[#818779]">Người gửi</p>
-                  <p className="mt-0.5 font-medium text-[#20251D]">{selected.requester_name}</p>
-                  <p className="vdr-technical text-[11px] text-[#818779]">
-                    {selected.requester_code}
+                  <p className="text-[11px] text-[#818779]">Phòng ban tiếp nhận xử lý</p>
+                  <p className="mt-0.5 font-medium text-[#20251D]">
+                    {formatDepartmentLabel(selected.department_name)}
                   </p>
                 </div>
                 <div>
@@ -449,7 +475,7 @@ export const RequestsScreen: React.FC = () => {
                     {TYPE_LABEL[selected.request_type] ?? selected.request_type}
                   </p>
                 </div>
-                <div>
+                <div className="col-span-2">
                   <p className="text-[11px] text-[#818779]">Lượt chạy liên kết</p>
                   {selected.linked_run_id ? (
                     <button
@@ -507,47 +533,148 @@ export const RequestsScreen: React.FC = () => {
               </div>
 
               {/* Real AI Analysis Result Panel */}
-              {activeAnalysis ? (
-                <div className="rounded-xl border border-[#DFD8F3] bg-[#F6F4FC] p-3.5 text-[12px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#5E4B99]">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Kết quả phân tích AI (9 Agents)
-                    </span>
-                    <StatusBadge tone="violet">Live</StatusBadge>
+              {activeAnalysis ? (() => {
+                const structured = asRec(activeAnalysis.structured_output);
+                const rawSummary = asStr(
+                  activeAnalysis.decision_summary ||
+                    activeAnalysis.summary ||
+                    activeAnalysis.recommendation ||
+                    structured.summary
+                );
+                const summaryText = sanitizeAnalysisSummary(rawSummary);
+                const confRaw = Number(activeAnalysis.confidence_score);
+                const confPct = Number.isFinite(confRaw)
+                  ? Math.round(confRaw <= 1 ? confRaw * 100 : confRaw)
+                  : null;
+                const aiDept = asStr(structured.department_code || structured.suggested_department);
+                const aiPriority = asStr(structured.priority);
+                const aiRisk = asStr(structured.risk_level);
+                const aiReqType = asStr(structured.request_type);
+                const agentRuns = Array.isArray(activeAnalysis.agent_runs)
+                  ? activeAnalysis.agent_runs
+                  : [];
+                return (
+                  <div className="space-y-3 rounded-xl border border-[#DFD8F3] bg-[#F6F4FC] p-3.5 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#5E4B99]">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Kết quả phân tích từ Trợ lý AI
+                      </span>
+                      {confPct !== null ? (
+                        <StatusBadge tone="violet">Độ tin cậy {confPct}%</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="violet">Hoàn tất</StatusBadge>
+                      )}
+                    </div>
+                    {summaryText ? (
+                      <p className="leading-relaxed text-[#20251D]">{summaryText}</p>
+                    ) : null}
+                    <div className="grid grid-cols-2 gap-2">
+                      {aiReqType ? (
+                        <div className="rounded-lg bg-white/85 px-2.5 py-2">
+                          <p className="text-[10.5px] text-[#7A748B]">Phân loại</p>
+                          <p className="font-medium text-[#20251D]">{humanizeRequestType(aiReqType)}</p>
+                        </div>
+                      ) : null}
+                      {aiPriority ? (
+                        <div className="rounded-lg bg-white/85 px-2.5 py-2">
+                          <p className="text-[10.5px] text-[#7A748B]">Mức ưu tiên gợi ý</p>
+                          <p className="font-medium text-[#20251D]">{humanizePriority(aiPriority)}</p>
+                        </div>
+                      ) : null}
+                      {aiRisk ? (
+                        <div className="rounded-lg bg-white/85 px-2.5 py-2">
+                          <p className="text-[10.5px] text-[#7A748B]">Mức độ rủi ro</p>
+                          <p className="font-medium text-[#20251D]">{humanizeRiskLevel(aiRisk).label}</p>
+                        </div>
+                      ) : null}
+                      {aiDept ? (
+                        <div className="rounded-lg bg-white/85 px-2.5 py-2">
+                          <p className="text-[10.5px] text-[#7A748B]">Bộ phận phụ trách</p>
+                          <p className="font-medium text-[#20251D]">{humanizeDepartment(aiDept)}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                    {agentRuns.length > 0 ? (
+                      <div className="space-y-1.5 border-t border-[#E4DDF7] pt-2.5">
+                        <p className="text-[11px] font-medium text-[#5E4B99]">
+                          Chuyên gia AI đã tham gia ({agentRuns.length})
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {agentRuns.map((runItem, idx) => {
+                            const runObj = asRec(runItem);
+                            const roleName = humanizeAgentRole(asStr(runObj.agent_role || runObj.role, `Trợ lý ${idx + 1}`));
+                            return (
+                              <span
+                                key={`${roleName}-${idx}`}
+                                className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#4B3A82]"
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#7A5AF8]" />
+                                {roleName}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
-                  {asStr(activeAnalysis.summary || activeAnalysis.recommendation) ? (
-                    <p className="mt-2 leading-relaxed text-[#20251D]">
-                      {asStr(activeAnalysis.summary || activeAnalysis.recommendation)}
-                    </p>
-                  ) : null}
-                  <pre className="vdr-technical mt-2 max-h-40 overflow-auto rounded-lg bg-white/80 p-2 text-[11px] text-[#5F655A]">
-                    {JSON.stringify(activeAnalysis, null, 2)}
-                  </pre>
-                </div>
-              ) : null}
+                );
+              })() : null}
 
               {/* Real Workflow Proposal Result Panel */}
-              {activeProposal ? (
-                <div className="rounded-xl border border-[#D3DEC2] bg-[#F2F4EC] p-3.5 text-[12px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#44522D]">
-                      <GitBranch className="h-3.5 w-3.5" />
-                      Đề xuất Workflow từ AI
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setEnterpriseRoute('builder')}
-                      className="text-[11.5px] font-medium text-[#535F3D] hover:underline"
-                    >
-                      Mở Builder
-                    </button>
+              {activeProposal ? (() => {
+                const rawProposals = Array.isArray(activeProposal.proposals)
+                  ? activeProposal.proposals
+                  : [activeProposal];
+                return (
+                  <div className="space-y-3 rounded-xl border border-[#D3DEC2] bg-[#F2F4EC] p-3.5 text-[12px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#44522D]">
+                        <GitBranch className="h-3.5 w-3.5" />
+                        Đề xuất quy trình tự động ({rawProposals.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEnterpriseRoute('builder')}
+                        className="text-[11.5px] font-medium text-[#535F3D] hover:underline"
+                      >
+                        Mở Xưởng thiết kế
+                      </button>
+                    </div>
+                    <div className="space-y-2.5">
+                      {rawProposals.map((item, idx) => {
+                        const propObj = asRec(item);
+                        const graphObj = asRec(propObj.proposed_graph || propObj.graph || propObj.definition_json);
+                        const rawNodes = Array.isArray(propObj.nodes)
+                          ? propObj.nodes
+                          : Array.isArray(graphObj.nodes)
+                          ? graphObj.nodes
+                          : [];
+                        const nodes = rawNodes as VisualStepNode[];
+                        const propTitle = sanitizeAnalysisSummary(
+                          asStr(propObj.name || propObj.title || propObj.workflow_name, `Phương án tự động #${idx + 1}`)
+                        );
+                        const propDesc = sanitizeAnalysisSummary(asStr(propObj.summary || propObj.description));
+                        const propRisk = asStr(propObj.risk_level);
+                        return (
+                          <div key={`${propTitle}-${idx}`} className="space-y-2 rounded-xl border border-[#DCE5CD] bg-white p-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-semibold text-[#20251D]">{propTitle}</p>
+                              {propRisk ? (
+                                <StatusBadge tone={humanizeRiskLevel(propRisk).tone}>
+                                  {humanizeRiskLevel(propRisk).label}
+                                </StatusBadge>
+                              ) : null}
+                            </div>
+                            {propDesc ? <p className="text-[11.5px] text-[#5F655A]">{propDesc}</p> : null}
+                            {nodes.length > 0 ? <VisualPipelineCanvas nodes={nodes} compact /> : null}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <pre className="vdr-technical mt-2 max-h-40 overflow-auto rounded-lg bg-white/80 p-2 text-[11px] text-[#5F655A]">
-                    {JSON.stringify(activeProposal, null, 2)}
-                  </pre>
-                </div>
-              ) : null}
+                );
+              })() : null}
 
               {/* Tabs: Messages vs Verification */}
               <div className="border-t border-[#E7E9E1] pt-3">
@@ -590,7 +717,11 @@ export const RequestsScreen: React.FC = () => {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-medium text-[#20251D]">
-                              {m.author} · {m.time}
+                              {m.author}
+                              {m.author_department
+                                ? ` · ${formatDepartmentLabel(m.author_department)}`
+                                : ''}{' '}
+                              · {m.time}
                             </span>
                             <StatusBadge
                               tone={m.visibility === 'CUSTOMER_VISIBLE' ? 'olive' : 'neutral'}
@@ -608,8 +739,8 @@ export const RequestsScreen: React.FC = () => {
                 ) : (
                   <div className="mt-3 rounded-xl border border-[#E7E9E1] bg-[#FAFAF7] p-3.5 text-[12.5px]">
                     <p className="text-[#818779]">Kết quả xác minh nghiệp vụ</p>
-                    <p className="mt-1 font-mono font-medium text-[#20251D]">
-                      {selected.business_outcome}
+                    <p className="mt-1 font-medium text-[#20251D]">
+                      {humanizeVerificationOutcome(selected.business_outcome)}
                     </p>
                   </div>
                 )}
@@ -619,11 +750,11 @@ export const RequestsScreen: React.FC = () => {
         </section>
       </div>
 
-      {/* Create Request Modal (with stable Idempotency-Key & submit lock) */}
+      {/* Create Request Modal */}
       <ConfirmDialog
         open={createOpen}
         title="Tạo yêu cầu doanh nghiệp mới"
-        description={`Hệ thống đính kèm Idempotency-Key ổn định (${createIdempotencyKeyState.slice(0, 12)}…) và lọc PII ở cổng tiếp nhận.`}
+        description="Hệ thống tự động bảo vệ dữ liệu nhạy cảm và chống gửi trùng lặp."
         confirmLabel={isCreating ? 'Đang gửi...' : 'Gửi yêu cầu'}
         loading={isCreating}
         onCancel={closeCreateModal}
@@ -677,7 +808,7 @@ export const RequestsScreen: React.FC = () => {
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-              Dự án khách hàng liên kết (project_id · tùy chọn)
+              Dự án khách hàng liên kết (tùy chọn)
             </label>
             <select
               value={newProjectId}

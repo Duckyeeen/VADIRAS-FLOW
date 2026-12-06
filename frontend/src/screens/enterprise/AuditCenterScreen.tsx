@@ -300,32 +300,34 @@ export const AuditCenterScreen: React.FC = () => {
               </div>
 
               {selected.parameter_hash ? (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E7E9E1] bg-[#FAFAF7] px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-[11.5px] font-medium text-[#20251D]">
-                      Mã băm tham số (SHA-256)
-                    </p>
-                    <p className="vdr-technical truncate text-[#818779]">
-                      {selected.parameter_hash}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copy(selected.parameter_hash!, 'SHA-256')}
-                    className="vdr-btn-secondary h-7 shrink-0 px-2.5 text-[11.5px]"
-                  >
-                    Sao chép
-                  </button>
+                <div className="rounded-xl border border-[#E7E9E1] bg-[#FAFAF7] px-3.5 py-2.5">
+                  <p className="text-[11.5px] font-medium text-[#20251D]">
+                    Trạng thái toàn vẹn bản ghi
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-[#2F7D63]">
+                    Đã được niêm phong chống chỉnh sửa
+                  </p>
                 </div>
               ) : null}
 
               <Accordion
-                title="Dữ liệu kỹ thuật (safe_metadata)"
+                title="Chi tiết sự kiện bổ sung"
                 leading={<Code2 className="h-4 w-4 text-[#596A40]" />}
               >
-                <pre className="vdr-technical overflow-x-auto rounded-lg border border-[#E7E9E1] bg-white p-3 text-[#20251D]">
-                  {JSON.stringify(selected.safe_metadata, null, 2)}
-                </pre>
+                {Object.keys(selected.safe_metadata || {}).length > 0 ? (
+                  <div className="divide-y divide-[#E7E9E1] rounded-lg border border-[#E7E9E1] bg-white">
+                    {Object.entries(selected.safe_metadata).map(([k, v]) => (
+                      <div key={k} className="flex items-start justify-between gap-3 px-3 py-2 text-[12px]">
+                        <span className="text-[#818779]">{k.replace(/_/g, ' ')}</span>
+                        <span className="text-right font-medium text-[#20251D]">
+                          {typeof v === 'object' ? 'Đã ghi nhận' : String(v)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-[#818779]">Không có thông tin bổ sung.</p>
+                )}
               </Accordion>
 
               <button

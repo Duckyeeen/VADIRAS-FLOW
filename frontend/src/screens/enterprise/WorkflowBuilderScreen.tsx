@@ -620,8 +620,8 @@ const StudioInner: React.FC = () => {
 
       <ConfirmDialog
         open={publishOpen}
-        title="Ban hành phiên bản bất biến WF-CHANGE-01 (v2)?"
-        description="Sơ đồ đạt 7/7 tiêu chí kiểm định. Sau khi ban hành, phiên bản v2 sẽ được khóa bằng SHA-256 và không thể sửa trực tiếp."
+        title="Ban hành phiên bản quy trình chính thức (v2)?"
+        description="Sơ đồ đã vượt qua đầy đủ các tiêu chí kiểm tra. Sau khi ban hành, phiên bản v2 sẽ được khóa để đảm bảo vận hành ổn định."
         confirmLabel="Xác nhận ban hành"
         onCancel={() => setPublishOpen(false)}
         onConfirm={() => {

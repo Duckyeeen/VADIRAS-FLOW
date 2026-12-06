@@ -208,23 +208,7 @@ export const ExecutionDetailScreen: React.FC = () => {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [replanOpen, setReplanOpen] = useState(false);
   const [replanReason, setReplanReason] = useState('');
-  const [proposedGraphText, setProposedGraphText] = useState(() =>
-    JSON.stringify(
-      {
-        nodes: [
-          { id: 'start', type: 'TRIGGER', label: 'Khởi phát', config: { source: 'api' } },
-          { id: 'verify', type: 'VERIFICATION', label: 'Kiểm chứng', config: {} },
-          { id: 'done', type: 'END', label: 'Hoàn tất', config: {} },
-        ],
-        edges: [
-          { source: 'start', target: 'verify' },
-          { source: 'verify', target: 'done' },
-        ],
-      },
-      null,
-      2
-    )
-  );
+  const [replanStrategy, setReplanStrategy] = useState<'verify' | 'ai_recheck' | 'escalate'>('verify');
 
   // Fetch real run detail + evidence when !useMockData
   useEffect(() => {
@@ -444,7 +428,7 @@ export const ExecutionDetailScreen: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* PANEL 1 — Thông tin lượt chạy & Điều khiển Temporal */}
+      {/* PANEL 1 — Thông tin lượt chạy & Điều khiển */}
       <PanelCard>
         <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 space-y-2">
@@ -654,7 +638,7 @@ export const ExecutionDetailScreen: React.FC = () => {
           {/* PANEL 4 — Bằng chứng */}
           <PanelCard
             title="Bằng chứng thực thi"
-            subtitle="Phân quyền hiển thị INTERNAL_ONLY và CUSTOMER_VISIBLE kèm mã băm SHA-256"
+            subtitle="Kết quả xác minh được phân quyền hiển thị phù hợp cho nội bộ hoặc khách hàng"
             icon={<FileCheck2 className="h-4 w-4" strokeWidth={1.75} />}
             accent="teal"
             badge={<StatusBadge tone="teal">{run.evidence.length} bản ghi</StatusBadge>}
@@ -674,8 +658,8 @@ export const ExecutionDetailScreen: React.FC = () => {
                       <FileCheck2 className="h-4 w-4 shrink-0 text-[#3C9A7B]" />
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[#20251D]">{evi.name}</p>
-                        <p className="vdr-technical mt-0.5 text-[11px] text-[#818779]">
-                          {evi.request_number} · SHA-256: {evi.content_hash}
+                        <p className="mt-0.5 text-[11px] text-[#818779]">
+                          {evi.request_number} · Đã khóa toàn vẹn
                         </p>
                       </div>
                     </div>
@@ -684,8 +668,8 @@ export const ExecutionDetailScreen: React.FC = () => {
                         tone={evi.visibility === 'CUSTOMER_VISIBLE' ? 'blue' : 'neutral'}
                       >
                         {evi.visibility === 'CUSTOMER_VISIBLE'
-                          ? 'CUSTOMER_VISIBLE'
-                          : 'INTERNAL_ONLY'}
+                          ? 'Hiển thị khách hàng'
+                          : 'Chỉ nội bộ'}
                       </StatusBadge>
                       <StatusBadge tone="teal" dot>
                         {evi.is_fresh ? 'Đã xác minh' : 'Cần đối chiếu'}
@@ -750,22 +734,21 @@ export const ExecutionDetailScreen: React.FC = () => {
             </PanelCard>
           ) : null}
 
-          {/* PANEL 6 — Thông tin kỹ thuật (Collapsed by default) */}
+          {/* PANEL 6 — Thông tin phiên chạy */}
           <ExpandablePanel
-            title="Thông tin kỹ thuật lượt chạy"
-            subtitle={`${run.temporal_workflow_id} · v${run.version_number} · Replan ${run.replan_count}/${run.max_replans}`}
+            title="Chi tiết phiên thực thi"
+            subtitle={`Phiên bản ${run.version_number} · Điều chỉnh ${run.replan_count}/${run.max_replans}`}
             leading={<Terminal className="h-4 w-4 text-[#647FCE]" />}
           >
             <div className="space-y-2.5 text-[12px]">
               {[
-                { label: 'Temporal Run ID', value: run.temporal_workflow_id || '—' },
+                { label: 'Mã lượt chạy', value: run.id || '—', copyable: true },
                 {
-                  label: 'Workflow Version',
-                  value: `${run.workflow_version_id || '—'} (v${run.version_number})`,
+                  label: 'Phiên bản quy trình',
+                  value: `Phiên bản v${run.version_number}`,
                 },
-                { label: 'Idempotency-Key', value: run.idempotency_key || '—' },
-                { label: 'Replan Count', value: `${run.replan_count} / ${run.max_replans}` },
-                { label: 'Correlation ID', value: run.correlation_id || '—', copyable: true },
+                { label: 'Số lần điều chỉnh', value: `${run.replan_count} / ${run.max_replans}` },
+                { label: 'Mã tham chiếu hỗ trợ', value: run.correlation_id || '—', copyable: true },
               ].map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-2">
                   <span className="text-[#818779]">{row.label}</span>
@@ -792,7 +775,7 @@ export const ExecutionDetailScreen: React.FC = () => {
       <ConfirmDialog
         open={cancelOpen}
         title={`Hủy lượt thực thi ${run.id}?`}
-        description="Hành động này sẽ gửi tín hiệu hủy tới Temporal Runtime và ghi nhận vào Nhật ký kiểm toán."
+        description="Hành động này sẽ dừng quy trình đang chạy và lưu lại lịch sử kiểm soát."
         confirmLabel="Xác nhận hủy"
         tone="danger"
         onCancel={() => setCancelOpen(false)}
@@ -804,8 +787,8 @@ export const ExecutionDetailScreen: React.FC = () => {
 
       <ConfirmDialog
         open={replanOpen}
-        title={`Lập phương án lại (${run.replan_count}/${run.max_replans})`}
-        description="Nhập lý do (5–1000 ký tự) và đồ thị đề xuất hợp lệ (proposed_graph) để gửi tới Temporal Runtime."
+        title={`Điều chỉnh lộ trình (${run.replan_count}/${run.max_replans})`}
+        description="Nhập lý do (5–1000 ký tự) để hệ thống điều chỉnh lại lộ trình thực thi."
         confirmLabel="Gửi đề xuất"
         onCancel={() => setReplanOpen(false)}
         onConfirm={() => {
@@ -817,43 +800,56 @@ export const ExecutionDetailScreen: React.FC = () => {
             });
             return;
           }
-          try {
-            const parsedGraph = JSON.parse(proposedGraphText) as Record<string, unknown>;
-            controlRun(run.id, 'replan', cleanReason, parsedGraph);
-            setReplanReason('');
-            setReplanOpen(false);
-          } catch {
-            notify({
-              type: 'error',
-              title: 'JSON proposed_graph không hợp lệ',
-              description: 'Vui lòng kiểm tra lại cú pháp JSON trước khi gửi.',
-            });
-          }
+          const midNode =
+            replanStrategy === 'ai_recheck'
+              ? { id: 'ai_recheck', type: 'AI_ANALYSIS', label: 'Phân tích lại bằng AI', config: {} }
+              : replanStrategy === 'escalate'
+              ? { id: 'escalate', type: 'APPROVAL', label: 'Phê duyệt quản lý', config: {} }
+              : { id: 'verify', type: 'VERIFICATION', label: 'Kiểm chứng & rà soát', config: {} };
+          const parsedGraph: Record<string, unknown> = {
+            nodes: [
+              { id: 'start', type: 'TRIGGER', label: 'Khởi phát', config: { source: 'api' } },
+              midNode,
+              { id: 'done', type: 'END', label: 'Hoàn tất', config: {} },
+            ],
+            edges: [
+              { source: 'start', target: midNode.id },
+              { source: midNode.id, target: 'done' },
+            ],
+          };
+          controlRun(run.id, 'replan', cleanReason, parsedGraph);
+          setReplanReason('');
+          setReplanOpen(false);
         }}
       >
         <div className="space-y-3">
           <div>
             <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-              Lý do lập phương án lại (5–1000 ký tự) *
+              Lý do điều chỉnh lộ trình (5–1000 ký tự) *
             </label>
             <textarea
               rows={2}
               value={replanReason}
               onChange={(e) => setReplanReason(e.target.value)}
-              placeholder="Ví dụ: Bổ sung bước xác minh bổ sung do thay đổi phạm vi triển khai..."
+              placeholder="Ví dụ: Bổ sung bước kiểm chứng trước khi hoàn tất xử lý..."
               className="w-full rounded-[10px] border border-[#E7E9E1] bg-white p-2.5 text-[13px] text-[#20251D] focus:border-[#65734B] focus:outline-none"
             />
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-medium text-[#20251D]">
-              Đồ thị đề xuất (proposed_graph JSON) *
+              Hướng xử lý bổ sung *
             </label>
-            <textarea
-              rows={6}
-              value={proposedGraphText}
-              onChange={(e) => setProposedGraphText(e.target.value)}
-              className="vdr-technical w-full rounded-[10px] border border-[#E7E9E1] bg-[#F7F8F4] p-2.5 text-[11.5px] text-[#20251D] focus:border-[#65734B] focus:bg-white focus:outline-none"
-            />
+            <select
+              value={replanStrategy}
+              onChange={(e) =>
+                setReplanStrategy(e.target.value as 'verify' | 'ai_recheck' | 'escalate')
+              }
+              className="vdr-input"
+            >
+              <option value="verify">Thêm bước kiểm chứng & rà soát chất lượng</option>
+              <option value="ai_recheck">Phân tích lại bằng AI trước khi tiếp tục</option>
+              <option value="escalate">Chuyển cấp quản lý phê duyệt bổ sung</option>
+            </select>
           </div>
         </div>
       </ConfirmDialog>

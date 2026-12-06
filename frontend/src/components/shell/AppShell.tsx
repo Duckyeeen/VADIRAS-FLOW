@@ -283,10 +283,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           },
           {
             id: 'per-automation',
-            label: 'Tự động hóa (11 bước)',
+            label: 'Quy trình tự động',
             icon: <Workflow className="h-[18px] w-[18px]" strokeWidth={1.75} />,
             active: location.pathname.startsWith('/personal/automation'),
             onClick: () => navigate('/personal/automation'),
+          },
+          {
+            id: 'per-invitations',
+            label: 'Lời mời dự án',
+            icon: <Mail className="h-[18px] w-[18px]" strokeWidth={1.75} />,
+            active: location.pathname.startsWith('/customer/invitations'),
+            onClick: () => navigate('/customer/invitations'),
           },
           {
             id: 'per-approvals',
@@ -307,20 +314,36 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const renderBreadcrumb = () => {
     if (scope === 'user') {
+      const label = location.pathname.startsWith('/customer/invitations')
+        ? 'Lời mời dự án'
+        : API_CONFIG.useMockData
+        ? 'Cổng thanh toán Acme'
+        : user.login_code && !user.login_code.startsWith('scope:')
+        ? user.login_code
+        : 'Dự án của tôi';
       return (
         <>
           <span className="text-[#818779]">Cổng khách hàng</span>
           <span className="text-[#C6C8BB]">/</span>
-          <span className="font-mono text-[12.5px] font-medium text-[#20251D]">PRJ-ACME-01</span>
+          <span className="font-mono text-[12.5px] font-medium text-[#20251D]">{label}</span>
         </>
       );
     }
     if (scope === 'personal') {
+      const personalPage = location.pathname.startsWith('/personal/work')
+        ? 'Yêu cầu & Tác vụ'
+        : location.pathname.startsWith('/personal/automation')
+        ? 'Quy trình tự động'
+        : location.pathname.startsWith('/personal/approvals')
+        ? 'Xác nhận rủi ro'
+        : location.pathname.startsWith('/personal/privacy')
+        ? 'Bộ nhớ & Riêng tư'
+        : 'Tổng quan';
       return (
         <>
           <span className="text-[#818779]">Không gian cá nhân</span>
           <span className="text-[#C6C8BB]">/</span>
-          <span className="font-medium text-[#20251D]">Tổng quan</span>
+          <span className="font-medium text-[#20251D]">{personalPage}</span>
         </>
       );
     }
@@ -342,8 +365,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     );
   };
 
-  const avatarCode =
-    scope === 'user' ? 'AC' : scope === 'personal' ? 'MA' : user.initials;
+  const avatarCode = API_CONFIG.useMockData
+    ? scope === 'user'
+      ? 'AC'
+      : scope === 'personal'
+      ? 'MA'
+      : user.initials
+    : user.initials || 'VD';
 
   const isStudioFullHeight = scope === 'enterprise' && enterpriseRoute === 'builder';
 
@@ -475,16 +503,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             >
               <p className="truncate text-[12.5px] font-medium text-white">
                 {scope === 'user'
-                  ? 'Đại diện Acme'
-                  : scope === 'personal'
-                  ? 'Minh Anh'
+                  ? user.full_name || 'Khách hàng dự án'
                   : user.full_name}
               </p>
-              <p className="truncate font-mono text-[11px] text-[#A6AD87]">
+              <p className="truncate text-[11px] text-[#A6AD87]">
                 {scope === 'user'
-                  ? 'PRJ-ACME-01'
+                  ? user.login_code && !user.login_code.startsWith('scope:')
+                    ? user.login_code
+                    : 'Cổng khách hàng'
                   : scope === 'personal'
-                  ? 'scope: personal'
+                  ? 'Không gian cá nhân'
                   : user.login_code}
               </p>
             </div>
@@ -710,7 +738,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 className="absolute right-0 mt-2 w-72 rounded-2xl border border-[#E7E9E1] bg-white p-2 shadow-popover"
               >
                 <p className="px-2.5 py-1.5 text-[10.5px] font-medium uppercase tracking-wider text-[#818779]">
-                  Chuyển ngữ cảnh (3 JWT Scopes)
+                  Chuyển không gian làm việc
                 </p>
                 <div className="space-y-1">
                   {availableContexts.map((ctx) => {
@@ -789,7 +817,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#20251D] hover:bg-[#F5F6F2]"
                     >
                       <Briefcase className="h-3.5 w-3.5 text-[#65734B]" />
-                      <span className="flex-1 text-left">Admin (VDR-M-0001)</span>
+                      <span className="flex-1 text-left">Nguyễn Quang Minh · Ban quản lý</span>
                       {user.login_code === 'VDR-M-0001' ? (
                         <Check className="h-3.5 w-3.5 text-[#65734B]" />
                       ) : null}
@@ -803,7 +831,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#20251D] hover:bg-[#F5F6F2]"
                     >
                       <Briefcase className="h-3.5 w-3.5 text-[#65734B]" />
-                      <span className="flex-1 text-left">Trưởng phòng (VDR-E-0002)</span>
+                      <span className="flex-1 text-left">Trần Đức Anh · Kỹ thuật</span>
                       {user.login_code === 'VDR-E-0002' ? (
                         <Check className="h-3.5 w-3.5 text-[#65734B]" />
                       ) : null}
@@ -817,7 +845,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#20251D] hover:bg-[#F5F6F2]"
                     >
                       <UserCircle2 className="h-3.5 w-3.5 text-[#65734B]" />
-                      <span className="flex-1 text-left">Kiểm toán (VDR-C-0003)</span>
+                      <span className="flex-1 text-left">Phạm Thu Hà · An toàn TT</span>
                       {user.login_code === 'VDR-C-0003' ? (
                         <Check className="h-3.5 w-3.5 text-[#65734B]" />
                       ) : null}

@@ -16,6 +16,7 @@ import { PanelCard } from '../../components/bento';
 import { ConfirmDialog } from '../../components/motion';
 import { StatusBadge } from '../../components/shell/StatusBadge';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { formatFriendlyDate } from '../../lib/humanize';
 import {
   PRIORITY_SHORT_LABEL,
   type CustomerInvitation,
@@ -270,7 +271,7 @@ export const CustomerPortalScreen: React.FC = () => {
       notify({
         type: 'success',
         title: `Đã gửi yêu cầu ${created.request_number}`,
-        description: `Dự án ${activeProject.code} · Có Idempotency-Key bảo vệ trùng lặp.`,
+        description: `Yêu cầu thuộc dự án ${activeProject.name || activeProject.code} đã được tiếp nhận an toàn.`,
       });
       setNewTitle('');
       setNewDesc('');
@@ -443,12 +444,26 @@ export const CustomerPortalScreen: React.FC = () => {
                             : 'neutral'
                         }
                       >
-                        {inv.status}
+                        {inv.status === 'accepted'
+                          ? 'Đã chấp nhận'
+                          : inv.status === 'pending'
+                          ? 'Chờ phản hồi'
+                          : inv.status === 'declined'
+                          ? 'Đã từ chối'
+                          : inv.status === 'revoked'
+                          ? 'Đã thu hồi'
+                          : 'Hết hạn'}
                       </StatusBadge>
                     </div>
                     <p className="mt-1 font-medium text-[#20251D]">{inv.project_name}</p>
                     <p className="mt-0.5 text-[12px] text-[#818779]">
-                      Tổ chức: {inv.organization_name} · Vai trò: {inv.role} · Hết hạn: {inv.expires_at}
+                      Tổ chức: {inv.organization_name} · Vai trò:{' '}
+                      {inv.role === 'CUSTOMER_ADMIN'
+                        ? 'Quản trị viên dự án'
+                        : inv.role === 'CUSTOMER_VIEWER'
+                        ? 'Người xem'
+                        : 'Thành viên dự án'}{' '}
+                      · Hết hạn: {formatFriendlyDate(inv.expires_at)}
                     </p>
                   </div>
 
@@ -576,12 +591,14 @@ export const CustomerPortalScreen: React.FC = () => {
             <StatusBadge tone="teal" dot>
               Đang hoạt động
             </StatusBadge>
-            <span className="vdr-technical rounded-full border border-[#E7E9E1] bg-[#F1F2EE] px-2.5 py-0.5 text-[11px] text-[#5F655A]">
-              {activeProject.project_role}
+            <span className="rounded-full border border-[#E7E9E1] bg-[#F1F2EE] px-2.5 py-0.5 text-[11px] font-medium text-[#5F655A]">
+              {activeProject.project_role === 'CUSTOMER_ADMIN'
+                ? 'Quản trị viên dự án'
+                : 'Thành viên dự án'}
             </span>
           </div>
           <p className="mt-1 text-[13px] text-[#818779]">
-            Không gian phối hợp cô lập (`CUSTOMER_VISIBLE`) với {activeProject.organization_name}.
+            Không gian phối hợp công khai với {activeProject.organization_name}.
           </p>
         </div>
 
@@ -794,10 +811,10 @@ export const CustomerPortalScreen: React.FC = () => {
                       <span className="inline-flex items-center gap-2 text-[13.5px] font-medium text-[#20251D]">
                         <ShieldCheck className="h-4 w-4 text-[#3C9A7B]" />
                         {selected.verification_outcome === 'VERIFIED'
-                          ? 'Đã xác minh đầy đủ (VERIFIED)'
+                          ? 'Đã xác minh đầy đủ'
                           : selected.verification_outcome === 'PARTIALLY_VERIFIED'
-                          ? 'Xác minh một phần (PARTIALLY_VERIFIED)'
-                          : 'Chưa xác minh (UNVERIFIED)'}
+                          ? 'Đã xác minh một phần'
+                          : 'Chờ xác minh kết quả'}
                       </span>
                       <StatusBadge tone="teal">Hiển thị khách hàng</StatusBadge>
                     </div>
@@ -887,8 +904,8 @@ export const CustomerPortalScreen: React.FC = () => {
       {/* Create Customer Request Modal (Idempotency-Key, zero org_id / customer_account_ref) */}
       <ConfirmDialog
         open={createOpen}
-        title={`Gửi yêu cầu mới (${activeProject.code})`}
-        description="Yêu cầu được gửi cô lập trong phạm vi dự án kèm header Idempotency-Key."
+        title={`Gửi yêu cầu mới (${activeProject.name || activeProject.code})`}
+        description="Yêu cầu sẽ được gửi trực tiếp tới đội ngũ phụ trách dự án của bạn."
         confirmLabel="Gửi yêu cầu"
         onCancel={() => setCreateOpen(false)}
         onConfirm={handleCreateRequest}
