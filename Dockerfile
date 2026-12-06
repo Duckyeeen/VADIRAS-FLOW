@@ -12,9 +12,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl libpq-dev gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt ./
+COPY requirements.txt requirements-full.txt ./
 RUN python -m pip install --upgrade pip \
-    && pip install -r requirements.txt
+    && pip install -r requirements-full.txt
 
 # Tạo người dùng riêng không mang quyền quản trị tối cao trong container
 RUN useradd --create-home --shell /bin/bash appuser

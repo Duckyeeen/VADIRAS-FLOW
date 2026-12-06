@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from temporalio.service import RPCError
+
+try:
+    from temporalio.service import RPCError
+except ImportError:  # pragma: no cover - môi trường serverless không cài temporalio
+    class RPCError(Exception):  # type: ignore[no-redef]
+        """Lớp ngoại lệ giữ chỗ khi gói `temporalio` không được cài trong môi trường serverless."""
 
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
 from app.modules.governance.models import ApprovalRequest, ApprovalRequestStatus

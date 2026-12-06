@@ -6,16 +6,24 @@ from datetime import datetime
 from enum import Enum
 
 import sqlalchemy as sa
-from pgvector.sqlalchemy import Vector
 from sqlalchemy.orm import Mapped, mapped_column
+
+try:
+    from pgvector.sqlalchemy import Vector
+except ImportError:  # pragma: no cover - môi trường serverless không cài pgvector/numpy
+    Vector = None  # type: ignore[assignment,misc]
 
 from app.db.base import Base
 from app.db.mixins import DualScopeMixin, TimestampMixin, UUIDPrimaryKeyMixin
 
 DEFAULT_EMBEDDING_DIMENSIONS = 64
 
-# Trên PostgreSQL dùng kiểu Vector(64) chuẩn của pgvector; trên SQLite cục bộ dùng JSON
-VectorType = sa.JSON().with_variant(Vector(DEFAULT_EMBEDDING_DIMENSIONS), "postgresql")
+# Trên PostgreSQL dùng kiểu Vector(64) chuẩn của pgvector khi có sẵn; trên SQLite/serverless dùng JSON
+VectorType = (
+    sa.JSON().with_variant(Vector(DEFAULT_EMBEDDING_DIMENSIONS), "postgresql")
+    if Vector is not None
+    else sa.JSON()
+)
 
 
 class MemoryClass(str, Enum):

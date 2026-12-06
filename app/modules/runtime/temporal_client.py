@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from temporalio.client import Client
+try:
+    from temporalio.client import Client
+except ImportError:  # pragma: no cover - môi trường serverless không cài temporalio
+    Client = None  # type: ignore[assignment,misc]
 
 from app.core.config import Settings, get_settings
 
@@ -39,7 +42,7 @@ class TemporalRuntimeGateway:
     async def _ensure_client(self) -> Client | None:
         if self.client is not None:
             return self.client
-        if self.settings.is_vercel_local_temporal_default():
+        if Client is None or self.settings.is_vercel_local_temporal_default():
             self._local_mode = True
             return None
         if not self.settings.temporal_address.strip():
@@ -64,7 +67,7 @@ class TemporalRuntimeGateway:
         """Kiểm tra trạng thái kết nối tới máy chủ Temporal mà không ném ngoại lệ."""
         if self.client is not None:
             return "up"
-        if self.settings.is_vercel_local_temporal_default():
+        if Client is None or self.settings.is_vercel_local_temporal_default():
             return "local_fallback"
         if not self.settings.temporal_address.strip():
             return "disconnected"
