@@ -12,9 +12,14 @@ import { apiRequest, createIdempotencyKey } from './client';
 
 export const personalApi = {
   getMe: () =>
-    apiRequest<{ full_name?: string; email?: string; email_verified?: boolean; workspace_name?: string }>(
-      '/personal/me'
-    ),
+    apiRequest<{
+      user_id?: string;
+      full_name?: string;
+      email?: string;
+      email_verified?: boolean;
+      workspace_name?: string;
+      workspace?: { id: string; name: string; is_active?: boolean; settings?: Record<string, unknown> };
+    }>('/personal/me'),
   patchWorkspace: (body: { full_name?: string; workspace_name?: string; settings?: Record<string, unknown> }) =>
     apiRequest<Record<string, unknown>>('/personal/workspace', { method: 'PATCH', body }),
 
@@ -47,7 +52,7 @@ export const personalApi = {
 
   // Tasks
   listTasks: () => apiRequest<{ items?: unknown[] }>('/personal/tasks'),
-  createTask: (requestId: string, body: { title: string; description?: string }) =>
+  createTask: (requestId: string, body: { title: string; instructions?: string; due_at?: string }) =>
     apiRequest<Record<string, unknown>>(`/personal/requests/${requestId}/tasks`, {
       method: 'POST',
       body,
@@ -84,7 +89,11 @@ export const personalApi = {
 
   // Workflow Runs (Control requires `{ reason }`)
   listRuns: () => apiRequest<{ items?: unknown[] }>('/personal/workflow-runs'),
-  startRun: (body: { workflow_id: string; request_id?: string }) =>
+  startRun: (body: {
+    request_id: string;
+    workflow_version_id: string;
+    trigger_input?: Record<string, unknown>;
+  }) =>
     apiRequest<Record<string, unknown>>('/personal/workflow-runs', {
       method: 'POST',
       body,

@@ -57,3 +57,4 @@ frontend/dist/
 # Thư viện & build Frontend / Node
 node_modules/
 .next/
+*.tsbuildinfo

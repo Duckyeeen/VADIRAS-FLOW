@@ -559,6 +559,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 >
                   {/* Baseline Comparison Curve (Dashed Faded Line) */}
                   <motion.path
+                    d={timeframe.baselinePath}
+                    initial={{ d: timeframe.baselinePath }}
                     animate={{ d: timeframe.baselinePath }}
                     transition={{ duration: 0.65, ease: EDITORIAL_EASE }}
                     stroke="rgba(231,232,217,0.24)"
@@ -568,6 +570,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                   {/* Frosted Area Gradient Fill under Current Curve */}
                   <motion.path
+                    d={timeframe.areaPath}
+                    initial={{ d: timeframe.areaPath }}
                     animate={{ d: timeframe.areaPath }}
                     transition={{ duration: 0.65, ease: EDITORIAL_EASE }}
                     fill="url(#productivityWaveFill)"
@@ -575,6 +579,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                   {/* Current Period Solid Curve */}
                   <motion.path
+                    d={timeframe.primaryPath}
+                    initial={{ d: timeframe.primaryPath }}
                     animate={{ d: timeframe.primaryPath }}
                     transition={{ duration: 0.65, ease: EDITORIAL_EASE }}
                     stroke="url(#productivityWaveStroke)"
@@ -604,6 +610,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                   {/* Vertical Hairline Drop Guide from Peak to Axis */}
                   <motion.line
+                    x1={timeframe.peakX}
+                    y1={timeframe.peakY}
+                    x2={timeframe.peakX}
+                    y2={214}
+                    initial={{
+                      x1: timeframe.peakX,
+                      y1: timeframe.peakY,
+                      x2: timeframe.peakX,
+                      y2: 214,
+                    }}
                     animate={{
                       x1: timeframe.peakX,
                       y1: timeframe.peakY,
@@ -617,6 +633,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                   {/* Glowing Peak Vertex Dot */}
                   <motion.circle
+                    cx={timeframe.peakX}
+                    cy={timeframe.peakY}
+                    initial={
+                      prefersReducedMotion
+                        ? { cx: timeframe.peakX, cy: timeframe.peakY, r: 9 }
+                        : { cx: timeframe.peakX, cy: timeframe.peakY, r: 8, opacity: 0.35 }
+                    }
                     animate={
                       prefersReducedMotion
                         ? { cx: timeframe.peakX, cy: timeframe.peakY }
@@ -638,6 +661,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     fillOpacity="0.24"
                   />
                   <motion.circle
+                    cx={timeframe.peakX}
+                    cy={timeframe.peakY}
+                    initial={{ cx: timeframe.peakX, cy: timeframe.peakY }}
                     animate={{ cx: timeframe.peakX, cy: timeframe.peakY }}
                     transition={{ duration: 0.55, ease: EDITORIAL_EASE }}
                     r="4"

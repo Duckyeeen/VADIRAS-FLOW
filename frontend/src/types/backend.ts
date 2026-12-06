@@ -231,6 +231,8 @@ export interface RequestItem {
   department_code: string;
   department_name: string;
   requester_name: string;
+  requester_department_code?: string;
+  requester_department_name?: string;
   requester_code: string;
   status: RequestStatus;
   business_outcome: VerificationOutcome;
@@ -241,6 +243,7 @@ export interface RequestItem {
   messages: {
     id: string;
     author: string;
+    author_department?: string;
     time: string;
     body: string;
     visibility: VisibilityClass;

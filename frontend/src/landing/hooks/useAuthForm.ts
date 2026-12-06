@@ -207,7 +207,7 @@ export function useAuthForm(
             email: values.email.trim(),
             message:
               res.message ||
-              'Yêu cầu đăng ký đã được tiếp nhận. Vui lòng kiểm tra hộp thư xác minh email (Mailpit localhost:8025 ở môi trường cục bộ).',
+              'Yêu cầu đăng ký đã được tiếp nhận. Vui lòng kiểm tra hộp thư để xác minh địa chỉ email của bạn.',
           });
           return;
         }

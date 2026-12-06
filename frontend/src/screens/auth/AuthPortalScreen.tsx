@@ -174,7 +174,7 @@ export const AuthPortalScreen: React.FC<AuthPortalScreenProps> = ({ initialMode 
                 <p className="mt-1.5 text-[13.5px] font-light text-soft-sage/85">
                   {isRegister
                     ? 'Đăng ký tự phục vụ cho Không gian Cá nhân hoặc Cổng Khách hàng.'
-                    : 'Chọn đúng ngữ cảnh xác thực (3 JWT Scopes độc lập).'}
+                    : 'Chọn đúng vai trò và không gian làm việc để truy cập.'}
                 </p>
               </div>
               <button

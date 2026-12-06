@@ -94,79 +94,77 @@ export function getErrorUserMessage(err: unknown): {
   code?: string;
 } {
   if (err instanceof ApiError) {
-    const corr = err.correlationId ? ` (Mã tra cứu: ${err.correlationId})` : '';
     switch (err.code) {
       case 'REFRESH_TOKEN_REUSED':
       case 'INVALID_REFRESH_TOKEN':
       case 'REFRESH_TOKEN_EXPIRED':
         return {
           code: err.code,
-          title: 'Phiên đăng nhập đã bị thu hồi hoặc hết hạn',
-          description: `Vui lòng đăng nhập lại để bảo đảm an toàn.${corr}`,
+          title: 'Phiên đăng nhập đã hết hạn',
+          description: 'Vui lòng đăng nhập lại để tiếp tục làm việc.',
         };
       case 'EMAIL_VERIFICATION_REQUIRED':
         return {
           code: err.code,
           title: 'Cần xác minh email để tiếp tục',
-          description: `Kiểm tra hộp thư hoặc bấm "Gửi lại email xác minh".${corr}`,
+          description: 'Vui lòng kiểm tra hộp thư hoặc bấm "Gửi lại email xác minh".',
         };
       case 'EMAIL_VERIFICATION_RATE_LIMITED':
         return {
           code: err.code,
           title: 'Bạn vừa gửi yêu cầu xác minh email',
-          description: `Vui lòng đợi hết thời gian chờ trước khi gửi lại.${corr}`,
+          description: 'Vui lòng đợi một lát trước khi gửi lại.',
         };
       case 'SELF_APPROVAL_FORBIDDEN':
         return {
           code: err.code,
-          title: 'Vi phạm phân tách nhiệm vụ (SoD)',
-          description: `Người tạo yêu cầu không thể tự phê duyệt.${corr}`,
+          title: 'Không thể tự phê duyệt yêu cầu của chính mình',
+          description: 'Vui lòng chuyển cho người có thẩm quyền khác xác nhận.',
         };
       case 'APPROVER_ROLE_INSUFFICIENT':
       case 'PERMISSION_DENIED':
         return {
           code: err.code,
-          title: 'Không đủ thẩm quyền thực hiện',
-          description: `${err.message}${corr}`,
+          title: 'Bạn chưa có quyền thực hiện thao tác này',
+          description: 'Liên hệ quản trị viên nếu bạn cần được cấp thêm quyền.',
         };
       case 'PERSONAL_NODE_FORBIDDEN':
         return {
           code: err.code,
-          title: 'Quy trình cá nhân chứa bước không được phép',
-          description: `Không gian cá nhân không hỗ trợ bước CONNECTOR_ACTION doanh nghiệp.${corr}`,
+          title: 'Quy trình cá nhân chỉ hỗ trợ các bước an toàn',
+          description: 'Bước kết nối hệ thống doanh nghiệp không khả dụng trong không gian cá nhân.',
         };
       case 'PARAMETER_HASH_MISMATCH':
       case 'APPROVAL_ALREADY_DECIDED':
       case 'APPROVAL_EXPIRED':
         return {
           code: err.code,
-          title: 'Hồ sơ phê duyệt đã thay đổi hoặc hết hạn',
-          description: `Hệ thống cần tải lại dữ liệu mới nhất trước khi quyết định.${corr}`,
+          title: 'Yêu cầu phê duyệt đã thay đổi hoặc hết hạn',
+          description: 'Hệ thống đang làm mới dữ liệu mới nhất trước khi quyết định.',
         };
       case 'NOT_FOUND':
       case 'REQUEST_NOT_FOUND':
       case 'WORKFLOW_RUN_NOT_FOUND':
         return {
           code: err.code,
-          title: 'Tài nguyên không tồn tại hoặc không còn khả dụng',
-          description: corr ? corr.trim() : undefined,
+          title: 'Không tìm thấy dữ liệu yêu cầu',
+          description: 'Nội dung này có thể đã được đóng hoặc không thuộc phạm vi của bạn.',
         };
       case 'VALIDATION_ERROR':
         return {
           code: err.code,
-          title: 'Dữ liệu gửi lên không hợp lệ (422)',
-          description: `${err.message}${corr}`,
+          title: 'Thông tin nhập vào chưa đúng định dạng',
+          description: 'Vui lòng kiểm tra lại các trường bắt buộc và thử lại.',
         };
       default:
         return {
           code: err.code,
-          title: err.message || `Lỗi máy chủ (HTTP ${err.status})`,
-          description: corr ? corr.trim() : undefined,
+          title: err.message || 'Không thể xử lý yêu cầu lúc này',
         };
     }
   }
   return {
-    title: err instanceof Error ? err.message : 'Đã xảy ra lỗi không xác định',
+    title: err instanceof Error ? err.message : 'Đã xảy ra sự cố ngoài ý muốn',
   };
 }
 
@@ -203,7 +201,10 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   });
 }
 
-async function tryRefreshAccessToken(session: StoredAuthSession): Promise<StoredAuthSession | null> {
+let activeRefreshPromise: Promise<StoredAuthSession | null> | null = null;
+let activeRefreshSourceToken: string | null = null;
+
+async function performRefreshAccessToken(session: StoredAuthSession): Promise<StoredAuthSession | null> {
   const refreshPath = REFRESH_ENDPOINT_BY_SCOPE[session.scope];
   const res = await fetch(`${API_CONFIG.baseUrl}${refreshPath}`, {
     method: 'POST',
@@ -241,6 +242,23 @@ async function tryRefreshAccessToken(session: StoredAuthSession): Promise<Stored
   };
   setStoredSession(next);
   return next;
+}
+
+async function tryRefreshAccessToken(session: StoredAuthSession): Promise<StoredAuthSession | null> {
+  // Single-flight refresh lock prevents concurrent 401 calls from reusing a rotated refresh token
+  const current = getStoredSession();
+  if (current && current.accessToken !== session.accessToken && current.scope === session.scope) {
+    return current;
+  }
+  if (activeRefreshPromise && activeRefreshSourceToken === session.refreshToken) {
+    return activeRefreshPromise;
+  }
+  activeRefreshSourceToken = session.refreshToken;
+  activeRefreshPromise = performRefreshAccessToken(session).finally(() => {
+    activeRefreshPromise = null;
+    activeRefreshSourceToken = null;
+  });
+  return activeRefreshPromise;
 }
 
 export async function logoutCurrentScope(): Promise<void> {
