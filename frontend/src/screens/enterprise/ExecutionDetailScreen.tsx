@@ -74,6 +74,67 @@ function mapEventTone(eventType: string): 'olive' | 'amber' | 'danger' {
   return 'olive';
 }
 
+function mergeGraphNodesIntoSteps(
+  existingSteps: WorkflowRunItem['steps'],
+  workflowDetail: Record<string, unknown>,
+  workflowVersionId: string
+): { steps: WorkflowRunItem['steps']; workflowName?: string; workflowCode?: string } {
+  const versions = Array.isArray(workflowDetail.versions) ? workflowDetail.versions : [];
+  const matchedVersion =
+    versions.find((v) => asStr(asRec(v).id) === workflowVersionId) ??
+    versions.find((v) => asStr(asRec(v).status).toUpperCase() === 'PUBLISHED') ??
+    versions[0];
+  const verRec = asRec(matchedVersion);
+  const graph = asRec(verRec.graph_json ?? verRec.graph);
+  const rawNodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+  if (rawNodes.length === 0) {
+    return {
+      steps: existingSteps,
+      workflowName: asStr(workflowDetail.name) || undefined,
+      workflowCode: asStr(workflowDetail.code) || undefined,
+    };
+  }
+
+  const runByNodeId = new Map(existingSteps.map((s) => [s.node_id, s]));
+  const merged: WorkflowRunItem['steps'] = rawNodes.map((n, idx) => {
+    const node = asRec(n);
+    const nodeId = asStr(node.id, `node-${idx + 1}`);
+    const nodeLabel = asStr(node.name || node.label || node.type || nodeId, `Bước ${idx + 1}`);
+    const executed = runByNodeId.get(nodeId);
+    if (executed) {
+      return {
+        ...executed,
+        index: String(idx + 1).padStart(2, '0'),
+        label: nodeLabel,
+      };
+    }
+    return {
+      index: String(idx + 1).padStart(2, '0'),
+      node_id: nodeId,
+      label: nodeLabel,
+      state: 'pending',
+      meta_text: 'CHỜ TỚI LƯỢT',
+    };
+  });
+
+  // Giữ lại các bước đã chạy nếu không trùng ID trong đồ thị (ví dụ sau replan)
+  const seen = new Set(merged.map((s) => s.node_id));
+  for (const step of existingSteps) {
+    if (!seen.has(step.node_id)) {
+      merged.push({
+        ...step,
+        index: String(merged.length + 1).padStart(2, '0'),
+      });
+    }
+  }
+
+  return {
+    steps: merged,
+    workflowName: asStr(workflowDetail.name) || undefined,
+    workflowCode: asStr(workflowDetail.code) || undefined,
+  };
+}
+
 function mapDetailToRun(
   raw: Record<string, unknown>,
   baseRun?: WorkflowRunItem
@@ -229,10 +290,39 @@ export const ExecutionDetailScreen: React.FC = () => {
     ]).then(([runRes, eviRes]) => {
       if (cancelled) return;
       if (runRes.status === 'fulfilled') {
-        const mapped = mapDetailToRun(asRec(runRes.value), contextRun);
+        const rawRun = asRec(runRes.value);
+        const mapped = mapDetailToRun(rawRun, contextRun);
         setLiveRunDetail(mapped);
         if (eviRes.status === 'fulfilled') {
           setLiveEvidence(mapEvidenceItems(eviRes.value, mapped.request_number));
+        }
+
+        // Nạp đầy đủ đồ thị các bước (ví dụ đủ 7/7 bước) để hiển thị cả các bước sắp chạy (PENDING)
+        const wfDefId = asStr(rawRun.workflow_definition_id);
+        if (wfDefId) {
+          businessApi
+            .getWorkflow(wfDefId)
+            .then((wfDetail) => {
+              if (cancelled) return;
+              const merged = mergeGraphNodesIntoSteps(
+                mapped.steps,
+                asRec(wfDetail),
+                mapped.workflow_version_id
+              );
+              setLiveRunDetail((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      workflow_name: merged.workflowName ?? prev.workflow_name,
+                      workflow_code: merged.workflowCode ?? prev.workflow_code,
+                      steps: merged.steps,
+                    }
+                  : prev
+              );
+            })
+            .catch(() => {
+              // Giữ nguyên danh sách bước đã chạy nếu không tải được chi tiết định nghĩa quy trình
+            });
         }
       } else {
         const parsed = getErrorUserMessage(runRes.reason);
