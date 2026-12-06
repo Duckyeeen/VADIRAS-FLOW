@@ -579,19 +579,18 @@ async def register_account_user(
     normalized_email = email.strip().lower()
     existing = await repository.get_user_by_email(session, normalized_email)
     if existing is None:
+        auto_verify = settings.should_auto_verify_email()
         user = User(
             email=normalized_email,
             full_name=full_name.strip(),
             password_hash=hash_password(password),
             is_active=True,
-            email_verified_at=(
-                datetime.now(timezone.utc) if settings.demo_auto_verify_email else None
-            ),
+            email_verified_at=(datetime.now(timezone.utc) if auto_verify else None),
         )
         session.add(user)
         try:
             await session.flush()
-            if not settings.demo_auto_verify_email:
+            if not auto_verify:
                 await issue_email_verification_for_user(
                     session,
                     user=user,

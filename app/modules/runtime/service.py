@@ -279,7 +279,7 @@ async def start_workflow_run_for_actor(
     await session.commit()
 
     if (
-        gateway.settings.temporal_local_fallback_enabled
+        gateway.settings.should_use_local_workflow_fallback()
         and temporal_run_id
         and temporal_run_id.startswith("local-sim-")
         and session_factory is not None

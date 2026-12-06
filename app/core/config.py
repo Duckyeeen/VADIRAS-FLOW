@@ -125,6 +125,31 @@ class Settings(BaseSettings):
         """Trả về `True` khi ứng dụng cần tự tạo bảng và nạp dữ liệu demo lúc khởi động."""
         return bool(self.auto_init_db or os.getenv("VERCEL"))
 
+    def is_vercel_local_temporal_default(self) -> bool:
+        """Trả về `True` khi chạy trên Vercel mà không cấu hình máy chủ Temporal ngoài."""
+        return bool(
+            os.getenv("VERCEL")
+            and self.temporal_address.strip() in {"", "localhost:7233", "127.0.0.1:7233"}
+        )
+
+    def should_use_local_workflow_fallback(self) -> bool:
+        """Bật trình thực thi quy trình cục bộ khi cấu hình rõ hoặc chạy serverless trên Vercel."""
+        return bool(self.temporal_local_fallback_enabled or self.is_vercel_local_temporal_default())
+
+    def should_auto_verify_email(self) -> bool:
+        """Tự động xác minh email khi bật cờ demo hoặc chạy demo trên Vercel chưa có SMTP."""
+        if self.demo_auto_verify_email:
+            return True
+        return bool(os.getenv("VERCEL") and self.demo_mode and self.email_provider == "in_memory")
+
+    def get_cors_origin_regex(self) -> str | None:
+        """Trả về regex CORS cấu hình sẵn, mặc định mở `*.vercel.app` khi chạy trên Vercel."""
+        if self.cors_allowed_origin_regex:
+            return self.cors_allowed_origin_regex
+        if os.getenv("VERCEL"):
+            return r"https://.*\.vercel\.app"
+        return None
+
     @field_validator("cors_allowed_origins")
     @classmethod
     def validate_cors_origins(cls, value: str) -> str:

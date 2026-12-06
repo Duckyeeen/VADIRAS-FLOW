@@ -142,14 +142,13 @@ async def register_personal(
     ).scalar_one_or_none()
 
     if existing_user is None:
+        auto_verify = settings.should_auto_verify_email()
         user = User(
             email=normalized_email,
             full_name=full_name.strip(),
             password_hash=hash_password(password),
             is_active=True,
-            email_verified_at=(
-                datetime.now(timezone.utc) if settings.demo_auto_verify_email else None
-            ),
+            email_verified_at=(datetime.now(timezone.utc) if auto_verify else None),
         )
         session.add(user)
         try:
@@ -162,7 +161,7 @@ async def register_personal(
             )
             session.add(workspace)
             await session.flush()
-            if not settings.demo_auto_verify_email:
+            if not auto_verify:
                 await issue_email_verification_for_user(
                     session,
                     user=user,

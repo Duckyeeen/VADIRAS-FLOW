@@ -39,6 +39,9 @@ class TemporalRuntimeGateway:
     async def _ensure_client(self) -> Client | None:
         if self.client is not None:
             return self.client
+        if self.settings.is_vercel_local_temporal_default():
+            self._local_mode = True
+            return None
         if not self.settings.temporal_address.strip():
             if self.settings.demo_mode:
                 self._local_mode = True
@@ -61,6 +64,8 @@ class TemporalRuntimeGateway:
         """Kiểm tra trạng thái kết nối tới máy chủ Temporal mà không ném ngoại lệ."""
         if self.client is not None:
             return "up"
+        if self.settings.is_vercel_local_temporal_default():
+            return "local_fallback"
         if not self.settings.temporal_address.strip():
             return "disconnected"
         try:
