@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "VITE_API_BASE_URL=/api/v1 VITE_USE_MOCK_DATA=false npm --prefix frontend ci && VITE_API_BASE_URL=/api/v1 VITE_USE_MOCK_DATA=false npm --prefix frontend run build && rm -rf frontend/node_modules",
+  "buildCommand": "unset npm_config_cache_dir; VITE_API_BASE_URL=/api/v1 VITE_USE_MOCK_DATA=false npm --prefix frontend ci --no-audit --no-fund && VITE_API_BASE_URL=/api/v1 VITE_USE_MOCK_DATA=false npm --prefix frontend run build && rm -rf frontend/node_modules",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
