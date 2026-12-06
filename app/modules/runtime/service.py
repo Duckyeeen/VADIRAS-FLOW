@@ -275,6 +275,7 @@ async def start_workflow_run_for_actor(
         workflow_run_id=run.id,
         payload={"workflow_version_id": version.id, "status": run.status},
     )
+    run_id_value = run.id
     await session.commit()
 
     if (
@@ -291,7 +292,7 @@ async def start_workflow_run_for_actor(
         session.expire_all()
 
     refreshed = await repository.get_run_by_id(
-        session, organization_id=actor.organization_id, run_id=run.id
+        session, organization_id=actor.organization_id, run_id=run_id_value
     )
     assert refreshed is not None
     return await _load_full_run_out(session, organization_id=actor.organization_id, run=refreshed)

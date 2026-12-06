@@ -35,6 +35,8 @@ coverage.xml
 *.sqlite3-*
 *.log
 logs/
+.vadiras_logs/
+.vadiras_pids.json
 *.tmp
 *.bak
 
@@ -51,6 +53,7 @@ Desktop.ini
 .vscode/
 node_modules/
 frontend/dist/
+public/
 *.swp
 *.swo
 

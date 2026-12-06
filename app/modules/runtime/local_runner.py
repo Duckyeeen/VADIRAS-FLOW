@@ -216,9 +216,12 @@ async def execute_workflow_run_locally(
                     node_type=node_type,
                     node_name=node_name,
                     node_config=node_config,
-                    resolved_inputs=resolved_inputs,
+                    resource_scope=node.get("resource_scope"),
                     risk_class=risk_class,
+                    estimated_cost_usd=float(node.get("estimated_cost_usd") or 0.01),
+                    resolved_inputs=resolved_inputs,
                     idempotency_key=f"local:{inp.workflow_run_id}:{node_id}:1",
+                    attempt=1,
                     started_by_user_id=inp.started_by_user_id,
                     started_by_membership_id=inp.started_by_membership_id,
                     scope_type=inp.scope_type,
@@ -246,8 +249,9 @@ async def execute_workflow_run_locally(
             break
 
         eval_context[node_id] = dict(node_out.output or {})
-        if node_out.verification_outcome:
-            last_verification_outcome = node_out.verification_outcome
+        ver_out = (node_out.output or {}).get("verification_outcome") or (node_out.output or {}).get("outcome")
+        if ver_out:
+            last_verification_outcome = str(ver_out)
 
         if node_out.requires_wait:
             wait_node_status = (

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,9 +31,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     demo_mode: bool = True
     demo_auto_verify_email: bool = False
+    auto_init_db: bool = False
 
     # Danh sách các địa chỉ giao diện web được phép gọi API (phân cách bằng dấu phẩy)
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:5173"
+    # Biểu thức chính quy cho các Preview/Production domain (ví dụ Vercel: https://.*\.vercel\.app)
+    cors_allowed_origin_regex: str = ""
 
     # --- Kết nối cơ sở dữ liệu ---
     database_url: str = Field(
@@ -75,6 +79,7 @@ class Settings(BaseSettings):
     github_app_id: str = ""
     github_installation_id: str = ""
     github_private_key_path: str = ""
+    github_private_key_pem: str = ""
     github_api_base_url: str = "https://api.github.com"
     github_webhook_secret: str = "chi_dung_kiem_thu_cuc_bo_khong_dung_that"
     github_allowed_repos: str = "Duckyeeen/VADIRAS-FLOW"
@@ -103,6 +108,23 @@ class Settings(BaseSettings):
         """Tách chuỗi `github_allowed_repos` thành danh sách tên kho hợp lệ."""
         return [repo.strip() for repo in self.github_allowed_repos.split(",") if repo.strip()]
 
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Chuẩn hóa URL PostgreSQL cloud và chuyển SQLite mặc định sang `/tmp` khi chạy trên Vercel."""
+        cleaned = value.strip()
+        if os.getenv("VERCEL") and cleaned == "sqlite+aiosqlite:///./vadiraflow_dev.db":
+            return "sqlite+aiosqlite:////tmp/vadiraflow_demo.db"
+        if cleaned.startswith("postgres://"):
+            return "postgresql+asyncpg://" + cleaned[len("postgres://") :]
+        if cleaned.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + cleaned[len("postgresql://") :]
+        return cleaned
+
+    def should_auto_init_db(self) -> bool:
+        """Trả về `True` khi ứng dụng cần tự tạo bảng và nạp dữ liệu demo lúc khởi động."""
+        return bool(self.auto_init_db or os.getenv("VERCEL"))
+
     @field_validator("cors_allowed_origins")
     @classmethod
     def validate_cors_origins(cls, value: str) -> str:
@@ -110,6 +132,15 @@ class Settings(BaseSettings):
         cleaned = value.strip()
         if cleaned == "*":
             raise ValueError("Không được phép đặt CORS_ALLOWED_ORIGINS='*' vì lý do bảo mật.")
+        return cleaned
+
+    @field_validator("cors_allowed_origin_regex")
+    @classmethod
+    def validate_cors_origin_regex(cls, value: str) -> str:
+        """Chặn regex mở toàn bộ domain (`.*`) khi cấu hình CORS trên môi trường cloud."""
+        cleaned = value.strip()
+        if cleaned in {"*", ".*", "^.*$"}:
+            raise ValueError("Không được phép đặt CORS_ALLOWED_ORIGIN_REGEX mở toàn bộ domain.")
         return cleaned
 
     def get_cors_origins_list(self) -> list[str]:

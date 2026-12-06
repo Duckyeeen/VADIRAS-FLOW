@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import sqlalchemy as sa
 from fastapi import Request
@@ -27,11 +28,30 @@ def create_engine_and_session_factory(
     Đầu ra: bộ đôi `(AsyncEngine, async_sessionmaker)`.
     """
     is_sqlite = database_url.startswith("sqlite")
+    effective_url = database_url
     engine_kwargs: dict[str, object] = {"echo": echo}
     if not is_sqlite:
         engine_kwargs["pool_pre_ping"] = True
+        parts = urlsplit(database_url)
+        query_items = parse_qsl(parts.query, keep_blank_values=True)
+        filtered_items: list[tuple[str, str]] = []
+        ssl_mode_value: str | None = None
+        for key, val in query_items:
+            lowered = key.lower()
+            if lowered == "sslmode":
+                ssl_mode_value = val.lower()
+                continue
+            if lowered == "channel_binding":
+                continue
+            filtered_items.append((key, val))
+        if ssl_mode_value or len(filtered_items) != len(query_items):
+            effective_url = urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, urlencode(filtered_items), parts.fragment)
+            )
+        if ssl_mode_value in {"require", "verify-ca", "verify-full"}:
+            engine_kwargs["connect_args"] = {"ssl": "require"}
 
-    engine = create_async_engine(database_url, **engine_kwargs)
+    engine = create_async_engine(effective_url, **engine_kwargs)
 
     if is_sqlite:
         @sa.event.listens_for(engine.sync_engine, "connect")

@@ -15,6 +15,7 @@ from app.core.config import Settings, get_settings
 from app.core.correlation import CorrelationIdMiddleware
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.db.bootstrap import ensure_database_initialized
 from app.db.session import create_engine_and_session_factory
 from app.modules.connectors.providers.factory import build_github_connector
 from app.modules.runtime.temporal_client import TemporalRuntimeGateway
@@ -45,6 +46,8 @@ def create_app(
                 echo=active_settings.database_echo,
             )
             application.state.session_factory = created_factory
+            if active_settings.should_auto_init_db():
+                await ensure_database_initialized(owned_engine, created_factory, active_settings)
         try:
             yield
         finally:
@@ -72,6 +75,7 @@ def create_app(
     application.add_middleware(
         CORSMiddleware,
         allow_origins=active_settings.get_cors_origins_list(),
+        allow_origin_regex=active_settings.cors_allowed_origin_regex or None,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=[
