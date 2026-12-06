@@ -1,240 +1,325 @@
-# VADIRAS FLOW — Backend Điều phối Quy trình Doanh nghiệp Hỗ trợ AI
+<div align="center">
 
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![PostgreSQL 16 + pgvector](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
-[![Temporal](https://img.shields.io/badge/Temporal-1.25-111111?logo=temporal&logoColor=white)](https://temporal.io/)
-[![Docker Compose](https://img.shields.io/badge/Docker_Compose-7_Services-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
-[![API Endpoints](https://img.shields.io/badge/API-64%2B_Endpoints-success)](#tổng-quan-64-tuyến-api)
-[![Tests](https://img.shields.io/badge/Pytest-89_Passed-brightgreen)](#kiểm-thử-tự-động)
+<img src="docs/assets/vadiras-hero-banner.svg" alt="VADIRAS FLOW — Nền tảng Điều phối & Tự động hóa Quy trình Doanh nghiệp Hỗ trợ AI" width="100%" />
 
-**VADIRAS FLOW** là nền tảng Backend điều phối các quy trình tiếp nhận và xử lý yêu cầu doanh nghiệp với sự hỗ trợ của nhóm trợ lý AI, được thiết kế theo nguyên tắc kiến trúc cốt lõi:
+<br />
+<br />
 
-> **AI đề xuất — Bộ kiểm soát quy tắc cấp phép — Temporal thực thi bền vững — Bộ máy xác minh chứng minh bằng bằng chứng thực tế.**
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel_Production-0F172A?style=for-the-badge&logo=vercel&logoColor=white)](https://vadiras-flow-nu.vercel.app/)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React 18 + Vite](https://img.shields.io/badge/React_18-Vite_6-2563EB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
+[![PostgreSQL + Neon](https://img.shields.io/badge/PostgreSQL_16-Neon_%2F_pgvector-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Temporal](https://img.shields.io/badge/Temporal-1.25-18181B?style=for-the-badge&logo=temporal&logoColor=white)](https://temporal.io/)
+[![Docker Compose](https://img.shields.io/badge/Docker-8_D%E1%BB%8Bch_v%E1%BB%A5-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
 
-**Mục lục nhanh:** [Kiến trúc](#-kiến-trúc-hệ-thống) · [10 Phân hệ](#-10-phân-hệ-nghiệp-vụ-cốt-lõi) · [Cấu trúc thư mục](#-cấu-trúc-thư-mục-backend) · [Khởi chạy nhanh](#-khởi-chạy-nhanh) · [Tài khoản demo](#-tài-khoản-demo-cục-bộ) · [64 Tuyến API](#tổng-quan-64-tuyến-api) · [Biến môi trường](#-cấu-hình-môi-trường--tích-hợp-thật) · [Kiểm thử](#kiểm-thử-tự-động) · [Tài liệu](#-tài-liệu-dự-án)
+<br />
+
+**VADIRAS FLOW** là nền tảng **điều phối và tự động hóa quy trình doanh nghiệp có sự hỗ trợ của AI**, giúp chuyển đổi các luồng xử lý rời rạc qua email, chat và bảng tính thành quy trình chuẩn hóa, minh bạch và kiểm soát chặt chẽ từ đầu đến cuối.
+
+> **AI đề xuất — Bộ chính sách cấp phép — Quy trình thực thi bền vững — Bộ máy xác minh chứng minh bằng bằng chứng thực tế.**
+
+[Tổng quan](#2-tổng-quan-nền-tảng) ·
+[Năng lực cốt lõi](#3-năng-lực-cốt-lõi) ·
+[Cách thức vận hành](#4-cách-thức-vận-hành) ·
+[Kiến trúc hệ thống](#5-kiến-trúc-hệ-thống) ·
+[Tính năng nổi bật](#6-tính-năng-nổi-bật) ·
+[Cấu trúc kho mã](#7-cấu-trúc-kho-mã-nguồn) ·
+[Khởi chạy nhanh](#8-hướng-dẫn-khởi-chạy-nhanh) ·
+[Lộ trình & Đóng góp](#9-lộ-trình-phát-triển--đóng-góp)
+
+</div>
 
 ---
 
-## 🏗 Kiến trúc Hệ thống
+## 2. Tổng quan Nền tảng
+
+Trong vận hành thực tế, các yêu cầu sự cố, thay đổi hệ thống, bàn giao khách hàng hay tác vụ liên phòng ban thường bị phân mảnh qua nhiều kênh liên lạc thủ công — dẫn đến chậm trễ SLA, lộ dữ liệu nhạy cảm, phê duyệt thiếu kiểm soát và không có bằng chứng xác minh khi đóng việc.
+
+**VADIRAS FLOW** hợp nhất toàn bộ vòng đời xử lý trên một nền tảng duy nhất với **3 không gian làm việc cô lập hoàn toàn**:
+
+| Không gian làm việc | Đối tượng sử dụng | Giá trị mang lại |
+| :--- | :--- | :--- |
+| **Doanh nghiệp (Business)** | Ban Giám đốc, Quản lý phòng ban, Kỹ sư, DevOps, Bảo mật, CSKH, Kinh doanh | Điều phối yêu cầu đa phòng ban, dựng quy trình trực quan (DAG), kiểm soát phê duyệt rủi ro cao, giám sát SLA và nhật ký kiểm toán bất biến. |
+| **Dự án Khách hàng (Customer Portal)** | Đại diện khách hàng doanh nghiệp được mời theo từng dự án | Gửi yêu cầu và theo dõi tiến độ minh bạch theo từng dự án; tự động tách biệt tuyệt đối ghi chú nội bộ và dữ liệu giữa các khách hàng khác nhau. |
+| **Cá nhân (Personal Workspace)** | Cá nhân độc lập hoặc người dùng đa ngữ cảnh | Tự động hóa công việc cá nhân bằng AI (tóm tắt, tách đầu việc Kanban, bộ nhớ riêng tư, quy trình cá nhân an toàn), tách biệt hoàn toàn với dữ liệu doanh nghiệp. |
+
+---
+
+## 3. Năng lực Cốt lõi
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h4>🛡️ Tiếp nhận &amp; Bảo vệ Đầu vào</h4>
+      Tự động che thông tin nhạy cảm (PII như email, số điện thoại) trước khi đưa vào AI, đồng thời phát hiện và gắn cờ các mẫu tấn công <em>Prompt Injection</em> ngay tại cổng tiếp nhận.
+    </td>
+    <td width="33%" valign="top">
+      <h4>🤖 Nhóm 9 Trợ lý AI Đa vai trò</h4>
+      Phân tích yêu cầu, truy xuất kho tri thức, đề xuất sơ đồ quy trình và phản biện rủi ro có giới hạn vòng lặp (tối đa 4 tác vụ song song / 2 vòng), hỗ trợ linh hoạt Mock, Gemini và OpenAI-compatible.
+    </td>
+    <td width="33%" valign="top">
+      <h4>🔀 Điều phối Quy trình DAG Bền vững</h4>
+      Ngôn ngữ mô tả quy trình 12 loại bước với bộ kiểm định 7 tầng, khóa bất biến bằng SHA-256 và thực thi bền vững qua Temporal (kèm chế độ Local Runner dự phòng trên serverless).
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h4>🔐 Quản trị Rủi ro &amp; Phê duyệt 7 Yếu tố</h4>
+      Phân tầng rủi ro từ <code>LOW</code> đến <code>CRITICAL</code>. Cổng phê duyệt khóa chặt 7 tham số (tổ chức, phiên bản, bước, mã băm tham số, phạm vi, chính sách, thời hạn) và cấm người đề xuất tự duyệt.
+    </td>
+    <td width="33%" valign="top">
+      <h4>✅ Xác minh Bằng chứng &amp; Kiểm toán</h4>
+      Đọc đối chiếu ngược trạng thái trên hệ thống đích (như GitHub Issues) trước khi kết luận hoàn thành; mọi hành động đều được ghi nhận vào nhật ký kiểm toán chỉ thêm mới (append-only).
+    </td>
+    <td width="33%" valign="top">
+      <h4>📡 Giám sát Thời gian thực &amp; SLA</h4>
+      Hàng đợi giao dịch Outbox phát sự kiện SSE theo từng lượt chạy, tự động theo dõi tuân thủ SLA 4 cấp độ và cung cấp bộ chỉ số vận hành theo phòng ban, chi phí AI và trợ lý.
+    </td>
+  </tr>
+</table>
+
+---
+
+## 4. Cách thức Vận hành
+
+Mỗi yêu cầu đi qua **6 giai đoạn tự động hóa khép kín**, đảm bảo AI chỉ đề xuất và hệ thống chỉ thực thi khi thỏa mãn đầy đủ điều kiện an toàn:
 
 ```mermaid
 flowchart LR
-    CLIENT["Client / Frontend / Webhook"] --> API["FastAPI Gateway (app/api + app/main)"]
-    API --> ID["Identity & RBAC (JWT + Argon2id)"]
-    API --> REQ["Requests Intake (PII Redaction & Guard)"]
-    REQ --> AI["AI Swarm (9 Roles, Bounded Rounds)"]
-    AI --> WF["Workflow DSL v1 (7-Stage Validator + Hash)"]
-    WF --> GOV["Governance Guard (Policy + 7-Factor Approval)"]
-    GOV --> RT["Temporal Runtime & Worker"]
-    RT --> CONN["Connectors (Mock / GitHub App + Reconciler)"]
-    CONN --> VER["Verification Engine & Append-Only Audit"]
-    API <--> DB[("PostgreSQL 16 + pgvector (43 Bảng)")]
-    RT <--> DB
-    VER --> DB
-    DB --> OUTBOX["Outbox Worker -> SSE & 7 Metrics APIs"]
-    DB --> MEM["Semantic Memory (pgvector + Promotion Gate)"]
+    S1["1. Tiếp nhận & Bảo vệ<br/>(Che PII · Chặn Injection)"]
+    S2["2. Phân tích AI Swarm<br/>(Phân loại · Đề xuất DAG)"]
+    S3["3. Kiểm định 7 Tầng<br/>(Khóa SHA-256 bất biến)"]
+    S4["4. Chính sách & Phê duyệt<br/>(Ràng buộc 7 yếu tố)"]
+    S5["5. Thực thi Bền vững<br/>(Temporal / Local Runner)"]
+    S6["6. Xác minh & Kiểm toán<br/>(Đối chiếu đích · SSE · SLA)"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
 ```
 
-### Nguyên tắc Thiết kế Bảo mật & Tin cậy
-- **Không tự nâng quyền / không sửa bản đang chạy:** Phiên bản quy trình ở trạng thái `PUBLISHED` bị khóa bất biến kèm mã băm SHA-256 (`content_hash`); đề xuất lập lại (`replan`) bị giới hạn cứng tối đa 2 lần và tự động mở cổng phê duyệt nếu tăng phạm vi hoặc rủi ro.
-- **Phê duyệt ràng buộc 7 yếu tố:** Mỗi lệnh phê duyệt khóa chặt theo tổ chức, phiên bản quy trình, mã bước, mã băm tham số, phạm vi tài nguyên, quyết định chính sách và thời hạn; chống tự phê duyệt (`SELF_APPROVAL_FORBIDDEN`).
-- **Tách biệt dữ liệu đa tổ chức & khách hàng:** Lọc theo `organization_id` và quyền xem (`CUSTOMER_VISIBLE` so với nội bộ); không bao giờ lưu hay trả về suy nghĩ ẩn (`reasoning_trace`) của AI hoặc bí mật trong log.
-- **Chống trùng lặp đầu–cuối:** Áp dụng `Idempotency-Key` cho yêu cầu, lượt chạy, thao tác connector và `X-GitHub-Delivery` + HMAC-SHA256 cho Webhook.
+1. **Tiếp nhận & Bảo vệ:** Người dùng (nội bộ hoặc khách hàng) gửi yêu cầu. Hệ thống tự động ẩn PII, kiểm tra dấu hiệu can thiệp câu lệnh và chống trùng lặp bằng `Idempotency-Key`.
+2. **Phân tích AI & Tri thức:** Nhóm trợ lý AI phân loại yêu cầu (`INCIDENT`, `CHANGE`, `SERVICE_REQUEST`, `ONBOARDING`, `INTERNAL_TASK`), đối chiếu bộ nhớ tri thức và đề xuất phương án quy trình.
+3. **Kiểm định & Niêm phong:** Sơ đồ quy trình đi qua 7 tầng kiểm tra (cấu trúc, luồng dữ liệu, quyền, năng lực, rủi ro, tài nguyên, xác minh) trước khi ban hành và niêm phong bằng `content_hash`.
+4. **Kiểm soát Rủi ro & Phê duyệt:** Nếu thao tác có rủi ro cao hoặc vượt ngưỡng chính sách, quy trình tự động tạm dừng tại Cổng Phê duyệt và yêu cầu người có thẩm quyền khác phê duyệt.
+5. **Thực thi Bền vững:** Động cơ điều phối chạy song song các nhánh tác vụ nhân sự và bộ kết nối hệ thống ngoài (GitHub App / Mock), hỗ trợ tạm dừng, tiếp tục, hủy hoặc lập lại quy trình có kiểm soát.
+6. **Xác minh & Quan sát:** Bộ máy xác minh đối chiếu kết quả thực tế từ hệ thống đích, ghi nhận nhật ký kiểm toán bất biến và phát cập nhật trực tiếp qua SSE tới giao diện người dùng.
 
 ---
 
-## 🧩 10 Phân hệ Nghiệp vụ Cốt lõi
+## 5. Kiến trúc Hệ thống
 
-| Phân hệ (`app/modules/`) | Trách nhiệm chính | Điểm nổi bật kỹ thuật |
-| :--- | :--- | :--- |
-| **`identity`** | Định danh, tổ chức, phòng ban & RBAC | JWT access + refresh rotation, Argon2id, kiểm tra lại quyền mới nhất từ CSDL |
-| **`requests`** | Tiếp nhận 5 nhóm yêu cầu & đầu việc nhân sự | `INCIDENT`, `CHANGE`, `SERVICE_REQUEST`, `ONBOARDING`, `INTERNAL_TASK`; che PII; gắn cờ prompt injection |
-| **`ai_intelligence`** | Lớp trừu tượng `LLMProvider` & nhóm 9 trợ lý AI | `MockLLMProvider` / `OpenAICompatibleProvider`, bounded JSON repair, tối đa 4 tác vụ song song / 2 vòng phản biện |
-| **`workflows`** | Ngôn ngữ mô tả DAG 12 bước & kiểm định 7 tầng | Điều kiện rẽ nhánh bằng JSON AST an toàn (không `eval`), chấm điểm phương án, khóa bất biến SHA-256 |
-| **`governance`** | Đánh giá rủi ro, chính sách & phê duyệt 7 yếu tố | Phân tầng `LOW`–`CRITICAL`, `PolicyEngine`, `ToolBroker`, `ExecutionGuard` |
-| **`runtime`** | Bộ chạy bền vững trên Temporal | `RequestOrchestrationWorkflow`, `pause` / `resume` / `cancel`, replay-safe khi worker khởi động lại |
-| **`connectors`** | Kết nối hệ thống ngoài (`providers/`), Webhook & bù sự kiện | `MockGitHubConnector` và `GitHubAppConnector` (JWT RS256), xác thực chữ ký thô `X-Hub-Signature-256`, `Reconciler` |
-| **`verification`** | Bộ máy xác minh bằng chứng & kiểm toán | Đọc ngược tài nguyên đích chấm 4 trạng thái (`VERIFIED`, `PARTIALLY_VERIFIED`, `FAILED`, `UNVERIFIED`), `audit_logs` chỉ thêm mới |
-| **`memory`** | Bộ nhớ ngữ nghĩa đa tầng trên `pgvector` | Vector embedding, cổng kiểm duyệt thăng hạng tri thức, lọc kết quả theo quyền truy cập |
-| **`observability`** | Hàng đợi giao dịch `outbox_events`, SSE, SLA & thống kê | `outbox-worker` phát luồng SSE theo `run_id`, tính SLA 4 mức, đủ 7 API `/api/v1/metrics/*` |
-| **`projects`** | Dự án Business, lời mời, thành viên & Customer Workspace | Cô lập `ProjectScope`, `ProjectInvitation` theo email xác minh, backfill dữ liệu cũ |
-| **`personal`** | Không gian cá nhân độc lập (9 nhóm API) | Auth riêng `scope="personal"`, chặn node tổ chức, AI/SSE/Memory, Export JSON & xóa lưu trữ 30 ngày |
+Hệ thống được phân tách thành **5 tầng kiến trúc rõ ràng**, tối ưu cho cả triển khai **Full-Stack Docker Compose** (8 dịch vụ) lẫn **Serverless Cloud** (Vercel + Neon PostgreSQL):
+
+```mermaid
+flowchart TB
+    subgraph L1["1. Tầng Trải nghiệm Người dùng"]
+        UI["React 18 + Vite + Tailwind + React Flow<br/>Business Workspace · Customer Portal · Personal Workspace"]
+    end
+
+    subgraph L2["2. Tầng Trí tuệ & Ra quyết định AI"]
+        AI["AI Swarm (9 Vai trò) · LLM Providers (Mock / Gemini / OpenAI-compat) · Bộ nhớ Ngữ nghĩa"]
+    end
+
+    subgraph L3["3. Tầng Điều phối Quy trình"]
+        WF["Workflow DSL v1 · Kiểm định 7 Tầng · Temporal Worker / Serverless Local Runner"]
+    end
+
+    subgraph L4["4. Tầng Tích hợp & Quản trị Dữ liệu"]
+        INT["GitHub App / Mock Connector · Webhook HMAC · Outbox & SSE"]
+        DB[("PostgreSQL 16 (Neon / Docker pgvector) · SQLite Dev")]
+    end
+
+    subgraph L5["5. Tầng Hạ tầng & Kiểm soát Vận hành"]
+        OPS["FastAPI Gateway · JWT & Argon2id RBAC · Chính sách & Phê duyệt 7 Yếu tố · Audit & SLA"]
+    end
+
+    L1 --> L5
+    L5 --> L2
+    L5 --> L3
+    L2 --> L3
+    L3 --> L4
+    L5 --> DB
+    L2 --> DB
+    L3 --> DB
+    INT --> DB
+```
+
+### Công nghệ sử dụng
+
+| Tầng | Công nghệ chính trong kho mã |
+| :--- | :--- |
+| **Giao diện (Frontend)** | React 18, TypeScript, Vite 6, Tailwind CSS, React Router 6, React Flow (`@xyflow/react`), Framer Motion, Lucide Icons |
+| **Máy chủ API (Backend)** | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (Async), Alembic, Argon2id, PyJWT |
+| **Điều phối & Bất đồng bộ** | Temporal 1.25 (`temporalio`), Local Workflow Runner (Serverless fallback), Outbox Event Worker, Server-Sent Events (SSE) |
+| **Cơ sở dữ liệu & Tri thức** | PostgreSQL 16 (`asyncpg`), Neon Serverless Postgres, `pgvector` (PostgreSQL Docker), SQLite (`aiosqlite` cho phát triển cục bộ) |
+| **Tích hợp & Kiểm thử** | GitHub App (JWT RS256 + Webhook HMAC-SHA256), Mailpit SMTP (Docker), Pytest & Pytest-Asyncio |
+| **Triển khai & Tự động hóa** | Vercel (Edge CDN + Python Serverless Function), Docker & Docker Compose (8 dịch vụ), Render Blueprint, GitHub Actions CI/CD |
 
 ---
 
-## 📂 Cấu trúc Thư mục Backend
+## 6. Tính năng Nổi bật
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/report_images/01_dashboard.png" alt="Bảng điều khiển doanh nghiệp và giám sát SLA" width="100%" />
+      <p align="center"><strong>Bảng điều khiển Doanh nghiệp &amp; SLA</strong><br/>Theo dõi tổng quan yêu cầu, tỷ lệ tuân thủ SLA, khối lượng phòng ban và hoạt động toàn tổ chức theo thời gian thực.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/report_images/03_req_customer_p1_ai.png" alt="Tiếp nhận sự cố P1 và phân tích AI" width="100%" />
+      <p align="center"><strong>Tiếp nhận Sự cố P1 &amp; Phân tích AI</strong><br/>Tự động ẩn PII, phân loại mức độ nghiêm trọng, đề xuất phòng ban xử lý và tóm tắt nguyên nhân từ kho tri thức.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/report_images/06_workflow_run_sse.png" alt="Điều phối quy trình DAG và SSE thời gian thực" width="100%" />
+      <p align="center"><strong>Trình chạy Quy trình DAG &amp; SSE Trực tiếp</strong><br/>Theo dõi từng bước thực thi, trạng thái phê duyệt, đầu ra bằng chứng và sự kiện trực tiếp theo từng lượt chạy.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/report_images/05_req_injection_test.png" alt="Phát hiện và chặn Prompt Injection" width="100%" />
+      <p align="center"><strong>Phòng vệ Đầu vào &amp; Chặn Prompt Injection</strong><br/>Gắn cờ tức thì các nội dung có dấu hiệu thao túng AI hoặc leo thang đặc quyền, khóa chặt mọi hành động tự động.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/report_images/08_customer_portal.png" alt="Cổng dự án khách hàng cô lập" width="100%" />
+      <p align="center"><strong>Cổng Dự án Khách hàng Cô lập</strong><br/>Khách hàng theo dõi tiến độ yêu cầu minh bạch theo từng dự án mà không lộ dữ liệu nội bộ hay dự án của đối tác khác.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/report_images/09_personal_ai.png" alt="Không gian cá nhân với trợ lý AI riêng tư" width="100%" />
+      <p align="center"><strong>Không gian Cá nhân &amp; Trợ lý AI Riêng tư</strong><br/>Tự động tách đầu việc Kanban, quản lý bộ nhớ cá nhân và chạy quy trình an toàn hoàn toàn tách biệt khỏi dữ liệu tổ chức.</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 7. Cấu trúc Kho mã nguồn
 
 ```text
 VADIRAS-FLOW/
-├── alembic/                      # 8 bản nâng cấp schema PostgreSQL/SQLite (43 bảng nghiệp vụ)
+├── api/                         # Điểm vào Serverless Function trên Vercel (api/index.py)
 ├── app/
-│   ├── main.py                   # App factory, lifespan, middleware correlation/CORS & error handlers
-│   ├── api/                      # Tầng định tuyến HTTP: health.py (/health/*) & v1.py (/api/v1/*)
-│   ├── core/                     # Config, security, logging (redact secrets), correlation, shared schemas
-│   ├── db/                       # Async SQLAlchemy engine/session, Base & mixins chuẩn
-│   ├── adapters/                 # Lớp tương thích ngược v0 (8 module giữ ổn định hợp đồng cũ)
-│   └── modules/                  # 10 phân hệ nghiệp vụ độc lập
-│       ├── ai_intelligence/      # prompts/, providers/ (mock, openai_compat), swarm/
-│       ├── connectors/           # providers/ (base, factory, github_app, mock_github), webhook_inbox, reconciler
-│       ├── governance/           # risk, policy_engine, approvals, tool_broker, execution_guard
-│       ├── identity/             # auth, dependencies, models, router, service
-│       ├── memory/               # embeddings, retrieval, promotion gating
-│       ├── observability/        # events, outbox, sse, sla, analytics
-│       ├── requests/             # intake, PII redaction, human tasks
-│       ├── runtime/              # temporal_client, workflows, activities, worker, state_machine
-│       ├── verification/         # engine, evidence, audit
-│       └── workflows/            # dsl/ (schemas, AST conditions), registry, scoring, validator
-├── data/
-│   ├── seeds/demo_seed.py        # Nạp dữ liệu mẫu idempotent cho môi trường phát triển
-│   └── workflow_templates/       # 5 mẫu quy trình JSON chuẩn cho 5 nhóm yêu cầu
-├── prompts/swarm_v1.json         # Cấu hình hệ thống câu lệnh 9 vai trò trợ lý AI
-├── scripts/seed_demo.py          # Lệnh CLI nạp dữ liệu mẫu
-├── tests/                        # 74 bài kiểm thử (unit, integration, security, e2e)
-├── docker-compose.yml            # Cụm 6 dịch vụ cho Docker Desktop (stack: vadiras-flow)
-├── Dockerfile                    # Image chung cho api, temporal-worker và outbox-worker
-├── alembic.ini
-└── requirements.txt
+│   ├── main.py                  # Khởi tạo FastAPI, lifespan auto-bootstrap, CORS & xử lý lỗi
+│   ├── api/                     # Tuyến kiểm tra sức khỏe (/health/*) và bộ định tuyến /api/v1/*
+│   ├── core/                    # Cấu hình môi trường, bảo mật JWT/Argon2id, logging & correlation ID
+│   ├── db/                      # Kết nối Async SQLAlchemy, bootstrap CSDL & deterministic demo UUID
+│   └── modules/                 # 12 phân hệ nghiệp vụ độc lập
+│       ├── identity/            # Định danh, đa tổ chức, phòng ban, RBAC & xác minh email
+│       ├── requests/            # Tiếp nhận 5 loại yêu cầu, che PII, chặn injection & tác vụ nhân sự
+│       ├── ai_intelligence/     # Nhóm 9 trợ lý AI, bộ cung cấp Mock / Gemini / OpenAI-compat
+│       ├── workflows/           # Workflow DSL v1, bộ kiểm định 7 tầng, chấm điểm & khóa SHA-256
+│       ├── governance/          # Phân tầng rủi ro, bộ chính sách, ToolBroker & phê duyệt 7 yếu tố
+│       ├── runtime/             # Temporal Workflow/Worker, Local Runner fallback & máy trạng thái
+│       ├── connectors/          # GitHub App (RS256) / Mock Connector, Webhook Inbox & Reconciler
+│       ├── verification/        # Bộ máy xác minh bằng chứng thực tế & nhật ký kiểm toán chỉ thêm mới
+│       ├── memory/              # Bộ nhớ ngữ nghĩa đa tầng & cổng kiểm duyệt thăng hạng tri thức
+│       ├── observability/       # Outbox Worker, SSE thời gian thực, SLA & 7 nhóm thống kê
+│       ├── projects/            # Quản trị Dự án Business, lời mời thành viên & Cổng Khách hàng
+│       └── personal/            # Không gian Cá nhân độc lập, Kanban, AI cá nhân & xuất dữ liệu
+├── frontend/                    # Ứng dụng web React 18 + TypeScript + Vite + Tailwind + React Flow
+├── alembic/                     # 12 bản di trú lược đồ CSDL (0001–0012)
+├── data/                        # Dữ liệu mẫu (4 tổ chức demo) & 5 mẫu quy trình chuẩn JSON
+├── prompts/                     # Bộ câu lệnh chuẩn hóa cho nhóm 9 trợ lý AI (swarm_v1.json)
+├── scripts/                     # Công cụ nạp dữ liệu mẫu & kiểm tra toàn trình (check_stack.py)
+├── tests/                       # Bộ kiểm thử tự động (unit, integration, security, e2e)
+├── docs/                        # Tài liệu kịch bản, kiến trúc, hướng dẫn triển khai & ảnh minh họa
+├── .github/workflows/ci.yml     # GitHub Actions CI: kiểm thử Backend, Frontend & build Docker
+├── docker-compose.yml           # Cụm 8 dịch vụ Full-Stack chạy cục bộ bằng Docker
+├── Dockerfile                   # Ảnh đóng gói Backend Python 3.12 (API + Temporal/Outbox Workers)
+├── vercel.json                  # Cấu hình triển khai Full-Stack CDN + Serverless trên Vercel
+└── render.yaml                  # Bản thiết kế triển khai Docker + PostgreSQL 1 chạm trên Render
 ```
 
 ---
 
-## 🚀 Khởi chạy Nhanh
+## 8. Hướng dẫn Khởi chạy Nhanh
 
-### Cách 1: Docker Compose / Docker Desktop (Khuyến nghị — đủ 7 dịch vụ)
+### Cách 1: Trải nghiệm trực tuyến ngay (Không cần cài đặt)
 
-Cấu hình mặc định trong [docker-compose.yml](docker-compose.yml) đã sẵn sàng chạy chế độ phát triển (`DEMO_MODE=true`, `LLM_PROVIDER=mock`, `GITHUB_CONNECTOR_MODE=mock`, `EMAIL_PROVIDER=smtp` qua `mailpit`, `CUSTOMER_PROJECT_SCOPE_ENFORCED=true`) mà **không cần tạo `.env` hay API key**.
+Hệ thống đã được triển khai tự động trên **Vercel + Neon PostgreSQL**:
+- **Ứng dụng web:** [https://vadiras-flow-nu.vercel.app/](https://vadiras-flow-nu.vercel.app/)
+- **Kiểm tra sức khỏe API:** `/health/live` và `/health/ready`
 
-```powershell
-# Khởi chạy toàn bộ 7 dịch vụ (PostgreSQL 16 + pgvector, Mailpit, Temporal, Temporal UI, API, 2 Workers)
+### Cách 2: Chạy Full-Stack bằng Docker Compose (8 dịch vụ)
+
+Yêu cầu: **Docker Desktop**. Cấu hình mặc định đã bật sẵn chế độ demo an toàn (không cần API key ngoài):
+
+```bash
+# Khởi chạy toàn bộ 8 dịch vụ (PostgreSQL 16 + pgvector, Mailpit, Temporal, Temporal UI, API, 2 Workers, Frontend Nginx)
 docker compose up --build -d
 
-# Kiểm tra trạng thái 7 container
+# Kiểm tra trạng thái các container
 docker compose ps
 ```
 
-> [!WARNING]
-> Tệp `.env.example` có đặt `TEMPORAL_ADDRESS=localhost:7233` để chạy Python trực tiếp ngoài Docker. Nếu bạn tạo tệp `.env` khi chạy Docker Compose, hãy giữ `TEMPORAL_ADDRESS=temporal:7233`, `SMTP_HOST=mailpit`, `SMTP_PORT=1025` và `DATABASE_URL=postgresql+asyncpg://vadiras:vadiras_dev_password@postgres:5432/vadiras_flow` (tên dịch vụ nội bộ Docker), nếu không container `api` và `temporal-worker` sẽ tìm nhầm `localhost` bên trong container.
-
-**7 dịch vụ sau khi khởi động:**
-
-| Container | Dịch vụ | Vai trò | Cổng truy cập |
-| :--- | :--- | :--- | :--- |
-| `vadiras-api` | `api` | FastAPI + tự động chạy `alembic upgrade head` (`0001`–`0011`) & nạp seed | `http://localhost:8000` |
-| `vadiras-postgres` | `postgres` | PostgreSQL 16 tích hợp sẵn `pgvector` | `localhost:5432` |
-| `vadiras-mailpit` | `mailpit` | Hộp thư SMTP cục bộ nhận email xác minh & đặt lại mật khẩu | `http://localhost:8025` (UI) / `1025` (SMTP) |
-| `vadiras-temporal` | `temporal` | Máy chủ điều phối quy trình Temporal | `localhost:7233` |
-| `vadiras-temporal-ui` | `temporal-ui` | Giao diện web giám sát workflow Temporal | `http://localhost:8080` |
-| `vadiras-temporal-worker` | `temporal-worker` | Tiến trình chạy quy trình & activities (`app.modules.runtime.worker`) | nội bộ |
-| `vadiras-outbox-worker` | `outbox-worker` | Tiến trình đọc `outbox_events` & đẩy SSE (`app.modules.observability.outbox`) | nội bộ |
-
-**Các địa chỉ kiểm tra nhanh:**
-- **Swagger UI:** `http://localhost:8000/docs`
-- **Health Live:** `http://localhost:8000/health/live`
-- **Health Ready (CSDL + Temporal):** `http://localhost:8000/health/ready`
-- **Mailpit Web UI (Email xác minh / Reset PW):** `http://localhost:8025`
+Sau khi khởi động thành công:
+- **Giao diện Web (Frontend):** `http://localhost:5173`
+- **Tài liệu API (Swagger UI):** `http://localhost:8000/docs`
 - **Temporal Web UI:** `http://localhost:8080`
+- **Mailpit Web UI (Hộp thư SMTP cục bộ):** `http://localhost:8025`
 
-**Lệnh vận hành Docker thường dùng:**
+### Cách 3: Chạy cục bộ không cần Docker (Phát triển nhanh)
+
+**Trên Windows (1 lệnh duy nhất):**
 ```powershell
-docker compose logs -f                 # Xem nhật ký trực tiếp toàn cụm
-docker compose stop                    # Tạm dừng container (giữ nguyên dữ liệu)
-docker compose down                    # Tắt và gỡ container (giữ volume postgres_data)
-docker compose down -v                 # Xóa sạch cả dữ liệu DB để làm mới từ đầu
+.\start.ps1
 ```
 
-### Cách 2: Chạy Cục bộ với Python 3.11+ (SQLite / phát triển nhanh)
+**Trên macOS / Linux:**
+```bash
+# 1. Cài đặt và chạy Backend (Python 3.12+)
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-full.txt
+alembic upgrade head
+python -m scripts.seed_demo && python -m scripts.seed_demo_companies
+TEMPORAL_LOCAL_FALLBACK_ENABLED=true uvicorn app.main:app --reload --port 8000
 
-```powershell
-python -m pip install -r requirements.txt
-python -m alembic upgrade head
-python -m scripts.seed_demo
-uvicorn app.main:app --reload --port 8000
+# 2. Chạy Frontend ở cửa sổ terminal thứ hai (Node.js 22+)
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
 
----
+### Tài khoản Demo dựng sẵn
 
-## 👥 Tài khoản Demo Cục bộ
+Hệ thống tự động nạp sẵn **4 tổ chức** với mật khẩu thử nghiệm chung **`VadirasDemo#2026`**:
 
-Khi bật `DEMO_MODE=true`, [demo_seed.py](data/seeds/demo_seed.py) tự động khởi tạo **1 tổ chức** (`vadiras-demo`), **6 phòng ban**, **9 trợ lý AI**, **5 yêu cầu mẫu** và **7 tài khoản** với mật khẩu thử nghiệm chung `DEMO_DEV_PASSWORD`:
-
-| Email | Vai trò | Phòng ban | Phạm vi trình diễn chính |
-| :--- | :--- | :--- | :--- |
-| `admin@vadiras.local` | `admin` | `MANAGEMENT` | Toàn quyền quản trị tổ chức và điều phối |
-| `manager@vadiras.local` | `department_manager` | `ENGINEERING` | Phân tích AI, ban hành quy trình, phê duyệt, kiểm toán, thống kê |
-| `security@vadiras.local` | `security_auditor` | `SECURITY` | Phê duyệt thay đổi, kiểm tra bằng chứng và nhật ký kiểm toán |
-| `worker@vadiras.local` | `worker` | `DEVOPS` | Nhận và hoàn thành đầu việc nhân sự (`human_tasks`) |
-| `employee@vadiras.local` | `employee` | `PRODUCT` | Gửi yêu cầu nội bộ và theo dõi yêu cầu của mình |
-| `customer.a@acme.local` | `customer_contact` | — | Gửi yêu cầu; chỉ xem bằng chứng `CUSTOMER_VISIBLE` của chính mình |
-| `customer.b@globex.local` | `customer_contact` | — | Kiểm chứng cô lập: không thể xem dữ liệu của Khách hàng A |
-
----
-
-<a id="tổng-quan-64-tuyến-api"></a>
-## 🔌 Tổng quan 64 Tuyến API
-
-Hệ thống phục vụ **64 endpoints** (xem đặc tả chi tiết tương tác tại `/docs` khi khởi chạy):
-
-| Nhóm API | Số tuyến | Đường dẫn tiêu biểu |
-| :--- | :---: | :--- |
-| **Sức khỏe hệ thống** | 2 | `GET /health/live`, `GET /health/ready` |
-| **Định danh & Tổ chức** | 6 | `POST /api/v1/auth/{login,refresh,logout}`, `GET /api/v1/auth/me`, `GET /api/v1/{users,departments}` |
-| **Yêu cầu & Đầu việc** | 11 | `GET/POST /api/v1/requests`, `GET/PATCH /api/v1/requests/{id}`, `clarifications`, `messages`, `GET /api/v1/tasks`, `{claim,complete,block}` |
-| **Trí tuệ AI & Trợ lý** | 5 | `GET /api/v1/agents`, `GET /api/v1/agents/{id}`, `POST /api/v1/requests/{id}/{analyze,propose-workflows}`, `GET .../analysis` |
-| **Thiết kế & Kiểm định Quy trình** | 8 | `GET /api/v1/workflows/node-registry`, `POST .../validate`, `GET/POST /api/v1/workflows`, `publish`, `versions` |
-| **Kiểm soát & Phê duyệt** | 5 | `POST /api/v1/governance/evaluate`, `GET/POST /api/v1/approvals`, `GET /approvals/{id}`, `POST .../decision` |
-| **Thực thi Temporal Runtime** | 7 | `GET/POST /api/v1/workflow-runs`, `GET /{run_id}`, `POST /{run_id}/{pause,resume,cancel,replan}` |
-| **Bộ kết nối & Webhook** | 5 | `GET /api/v1/connectors`, `GET /connectors/github/status`, `POST /connectors/github/{installations,reconcile}`, `POST /api/v1/webhooks/github` |
-| **Xác minh & Kiểm toán** | 3 | `GET /api/v1/requests/{id}/verification`, `GET /api/v1/workflow-runs/{id}/evidence`, `GET /api/v1/audit-logs` |
-| **Bộ nhớ Ngữ nghĩa** | 3 | `POST /api/v1/memory/items`, `POST /api/v1/memory/items/{id}/promote`, `GET /api/v1/memory/search` |
-| **Giám sát, SSE & Thống kê** | 8 | `GET /api/v1/workflow-runs/{id}/events` (SSE), `GET /api/v1/metrics/{overview,sla,automation,cost,agents,departments,industries}` |
-
----
-
-## ⚙️ Cấu hình Môi trường & Tích hợp Thật
-
-Xem mẫu đầy đủ tại [.env.example](.env.example). Các biến quan trọng khi chuyển sang tích hợp thật:
-
-| Nhóm cấu hình | Biến môi trường chính | Giá trị mặc định (Dev/Demo) |
+| Tổ chức | Mã đăng nhập quản trị | Phạm vi dữ liệu mẫu |
 | :--- | :--- | :--- |
-| **Ứng dụng & CORS** | `APP_ENV`, `DEMO_MODE`, `CORS_ALLOWED_ORIGINS` | `development`, `true`, `http://localhost:3000,http://localhost:5173` *(chặn `*`)* |
-| **CSDL & Temporal** | `DATABASE_URL`, `TEMPORAL_ADDRESS`, `TEMPORAL_TASK_QUEUE` | SQLite cục bộ hoặc `postgres:5432` / `temporal:7233` trong Docker |
-| **JWT Auth** | `JWT_SECRET_KEY`, `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Khóa phát triển cục bộ (cần thay chuỗi $\ge 32$ ký tự khi deploy) |
-| **Nhà cung cấp AI** | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_API_BASE_URL`, `LLM_MODEL` | `mock` / `mock-default` (đổi sang `openai_compatible` để dùng API thật) |
-| **GitHub App** | `GITHUB_CONNECTOR_MODE`, `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_PRIVATE_KEY_PATH`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_ALLOWED_REPOS` | `mock` (hướng dẫn cấp quyền tối thiểu & tạo `.pem` xem tại [DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md)) |
+| **Công ty TNHH Phần mềm Sao Việt** | `SVT-M-0001` | 8 phòng ban, 19 nhân sự, 2 khách hàng, 6 yêu cầu (`REQ-SV-0001`..`0006`), 5 quy trình |
+| **Công ty CP TMĐT Hải Âu** | `HAU-M-0001` | 7 phòng ban, 19 nhân sự, 2 khách hàng, 6 yêu cầu, 5 quy trình |
+| **Công ty CP Tài chính Số An Phát** | `APH-M-0001` | 7 phòng ban, 18 nhân sự, 2 khách hàng, 6 yêu cầu, 5 quy trình |
+| **Vadiras Demo Corp** | `VDR-M-0001` | 6 phòng ban, dữ liệu nền tảng chuẩn & chính sách SLA |
 
-> [!CAUTION]
-> Tuyệt đối **không commit** `.env`, tệp khóa riêng `*.pem` / `*.key`, hoặc tệp cơ sở dữ liệu `*.db` / `*.sqlite3` lên Git (đã cấu hình chặn sẵn trong [.gitignore](.gitignore)).
+### Chạy bộ kiểm thử tự động
 
----
+```bash
+# Kiểm thử Backend (unit, integration, security, Vercel serverless runtime)
+pytest tests/unit tests/security tests/test_ai_engine_mock.py tests/integration --ignore=tests/integration/test_temporal_workflow.py -q
 
-<a id="kiểm-thử-tự-động"></a>
-## 🧪 Kiểm thử Tự động
-
-Bộ kiểm thử tự động gồm **74 test cases** bao phủ đủ 4 lớp (đơn vị, tích hợp, bảo mật cô lập dữ liệu và đầu–cuối E2E trên Temporal + FastAPI):
-
-| Nhóm kiểm thử | Thư mục | Trọng tâm kiểm tra |
-| :--- | :--- | :--- |
-| **Unit (`35`)** | `tests/unit/` | PII redaction, Swarm bounds, Workflow DSL & 7-stage validator, Policy/Risk/7-factor approval, Connector errors, Memory/SLA, Security/Logs |
-| **Integration (`26`)** | `tests/integration/` | Alembic upgrade/downgrade, Auth/RBAC, Requests/Tasks, AI API, Workflows immutability, Governance guard, Temporal DAG & worker restart, Webhooks, Verification/Audit, Memory/SSE/7 Metrics |
-| **Security (`1`)** | `tests/security/` | Cô lập tổ chức & lọc dữ liệu khách hàng (`CUSTOMER_VISIBLE`) |
-| **E2E (`12`)** | `tests/e2e/` | 2 vertical slice MVP + đủ 10 kịch bản nghiệm thu đầu–cuối (`test_full_10_acceptance_scenarios.py`) |
-
-```powershell
-# Chạy nhanh toàn bộ unit test (~2 giây)
-python -m pytest tests/unit -v
-
-# Chạy toàn bộ 74 bài kiểm thử
-python -m pytest -v
+# Kiểm tra kiểu dữ liệu & đóng gói Frontend
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
 ```
 
 ---
 
-## 📚 Tài liệu Dự án
+## 9. Lộ trình Phát triển & Đóng góp
 
-- [Tài liệu Bàn giao Frontend & Ảnh hưởng UI/UX (Business / Customer / Personal)](docs/FRONTEND_HANDOVER_BUSINESS_CUSTOMER_PERSONAL.md)
-- [Phân tích 27 Use Case Toàn nền tảng](docs/PLATFORM_USE_CASE_ANALYSIS.md)
-- [Kế hoạch Triển khai Backend & 7 Sơ đồ Kiến trúc](docs/BACKEND_IMPLEMENTATION_PLAN.md)
-- [Đặc tả Kỹ thuật Backend v1](docs/Vadiras_Flow_Backend_Technical_Spec_v1.md)
-- [Sổ tay Vận hành, Kịch bản Trình diễn & Cấu hình GitHub App](docs/DEMO_RUNBOOK.md)
-- [Báo cáo Tổng kết Từng Giai đoạn (Giai đoạn 1–11)](docs/phase_summaries/README.md)
+### Lộ trình Phát triển
+
+| Giai đoạn | Hạng mục chính | Trạng thái |
+| :--- | :--- | :--- |
+| **Giai đoạn 1 — Nền tảng Cốt lõi** | Kiến trúc 12 phân hệ, định danh đa tổ chức RBAC, tiếp nhận yêu cầu che PII/chặn Injection, 5 mẫu quy trình chuẩn. | ✅ Hoàn thành |
+| **Giai đoạn 2 — AI, Quản trị & Thực thi** | Nhóm 9 trợ lý AI (Mock / Gemini / OpenAI-compat), kiểm định DAG 7 tầng, phê duyệt 7 yếu tố, Temporal & Local Runner, xác minh GitHub Issues. | ✅ Hoàn thành |
+| **Giai đoạn 3 — 3 Không gian & Triển khai Cloud** | Giao diện React Flow hiện đại cho Business / Customer Portal / Personal Workspace, triển khai Vercel + Neon PostgreSQL, GitHub Actions CI & Docker. | ✅ Hoàn thành |
+| **Giai đoạn 4 — Mở rộng Hệ sinh thái** | Mở rộng thêm các bộ kết nối doanh nghiệp (Jira, Slack/Webhook nâng cao), tối ưu tìm kiếm ngữ nghĩa quy mô lớn và bảng điều khiển phân tích chi phí AI nâng cao. | 🗓️ Kế hoạch |
+
+### Tài liệu Tham khảo & Đóng góp
+
+- **Kịch bản tự động hóa toàn diện:** [docs/MASTER_AUTOMATION_SCENARIO.md](docs/MASTER_AUTOMATION_SCENARIO.md)
+- **Danh sách tổ chức & tài khoản demo:** [docs/DEMO_COMPANIES.md](docs/DEMO_COMPANIES.md)
+- **Sổ tay vận hành demo:** [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md)
+- **Hướng dẫn triển khai Vercel & GitHub Issues thật:** [docs/DEPLOY_VERCEL_AND_GITHUB_ISSUES.md](docs/DEPLOY_VERCEL_AND_GITHUB_ISSUES.md)
+
+Mọi đóng góp đều được hoan nghênh: vui lòng tạo nhánh mới từ `main`, đảm bảo toàn bộ kiểm thử Backend (`pytest`) và Frontend (`typecheck` & `build`) vượt qua thành công trước khi gửi **Pull Request**.
