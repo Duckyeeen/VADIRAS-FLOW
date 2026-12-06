@@ -55,3 +55,4 @@ Desktop.ini
 # Thư viện & build Frontend / Node
 node_modules/
 .next/
+/docs/UI_docs
