@@ -87,12 +87,12 @@ Mỗi yêu cầu đi qua **6 giai đoạn tự động hóa khép kín**, đảm
 
 ```mermaid
 flowchart LR
-    S1["1. Tiếp nhận & Bảo vệ<br/>(Che PII · Chặn Injection)"]
-    S2["2. Phân tích AI Swarm<br/>(Phân loại · Đề xuất DAG)"]
-    S3["3. Kiểm định 7 Tầng<br/>(Khóa SHA-256 bất biến)"]
-    S4["4. Chính sách & Phê duyệt<br/>(Ràng buộc 7 yếu tố)"]
-    S5["5. Thực thi Bền vững<br/>(Temporal / Local Runner)"]
-    S6["6. Xác minh & Kiểm toán<br/>(Đối chiếu đích · SSE · SLA)"]
+    S1["1. Tiếp nhận & Bảo vệ (PII / Injection)"]
+    S2["2. Phân tích AI Swarm (Phân loại / DAG)"]
+    S3["3. Kiểm định 7 Tầng (Khóa SHA-256)"]
+    S4["4. Chính sách & Phê duyệt (7 Yếu tố)"]
+    S5["5. Thực thi Bền vững (Temporal / Local)"]
+    S6["6. Xác minh & Kiểm toán (SSE / SLA)"]
 
     S1 --> S2 --> S3 --> S4 --> S5 --> S6
 ```
@@ -108,41 +108,67 @@ flowchart LR
 
 ## 5. Kiến trúc Hệ thống
 
-Hệ thống được phân tách thành **5 tầng kiến trúc rõ ràng**, tối ưu cho cả triển khai **Full-Stack Docker Compose** (8 dịch vụ) lẫn **Serverless Cloud** (Vercel + Neon PostgreSQL):
+**VADIRAS FLOW** được tổ chức theo **5 tầng kiến trúc tách biệt trách nhiệm**, cho phép chạy linh hoạt trên **Serverless Cloud (Vercel + Neon PostgreSQL)** hoặc **Full-Stack Docker Compose (8 dịch vụ)** mà không thay đổi logic nghiệp vụ:
 
 ```mermaid
 flowchart TB
-    subgraph L1["1. Tầng Trải nghiệm Người dùng"]
-        UI["React 18 + Vite + Tailwind + React Flow<br/>Business Workspace · Customer Portal · Personal Workspace"]
+    subgraph UX["1. Tầng Trải nghiệm Người dùng (React 18 + Vite + React Flow)"]
+        direction LR
+        BIZ["Không gian Doanh nghiệp (Business)"]
+        CUST["Cổng Dự án Khách hàng (Customer)"]
+        PERS["Không gian Cá nhân (Personal)"]
     end
 
-    subgraph L2["2. Tầng Trí tuệ & Ra quyết định AI"]
-        AI["AI Swarm (9 Vai trò) · LLM Providers (Mock / Gemini / OpenAI-compat) · Bộ nhớ Ngữ nghĩa"]
+    subgraph CTRL["2. Tầng Kiểm soát Vận hành & Cổng API (FastAPI)"]
+        direction LR
+        GW["API Gateway & RBAC (JWT / Argon2id)"]
+        GUARD["Bảo vệ Đầu vào (Che PII & Chặn Injection)"]
+        GOV["Chính sách Rủi ro & Phê duyệt 7 Yếu tố"]
     end
 
-    subgraph L3["3. Tầng Điều phối Quy trình"]
-        WF["Workflow DSL v1 · Kiểm định 7 Tầng · Temporal Worker / Serverless Local Runner"]
+    subgraph CORE["3. Tầng Trí tuệ AI & Điều phối Quy trình"]
+        direction LR
+        AI["AI Swarm 9 Vai trò (Mock / Gemini / OpenAI)"]
+        DSL["Workflow DSL v1 (Kiểm định 7 Tầng & SHA-256)"]
+        EXEC["Động cơ Thực thi (Temporal / Local Runner)"]
+        AI --> DSL --> EXEC
     end
 
-    subgraph L4["4. Tầng Tích hợp & Quản trị Dữ liệu"]
-        INT["GitHub App / Mock Connector · Webhook HMAC · Outbox & SSE"]
-        DB[("PostgreSQL 16 (Neon / Docker pgvector) · SQLite Dev")]
+    subgraph DATA["4. Tầng Tích hợp, Xác minh & Quản trị Dữ liệu"]
+        direction LR
+        CONN["Connectors (GitHub App / Mock & Webhook)"]
+        VER["Xác minh Bằng chứng & Nhật ký Kiểm toán"]
+        OBS["Outbox Worker, SSE Thời gian thực & SLA"]
     end
 
-    subgraph L5["5. Tầng Hạ tầng & Kiểm soát Vận hành"]
-        OPS["FastAPI Gateway · JWT & Argon2id RBAC · Chính sách & Phê duyệt 7 Yếu tố · Audit & SLA"]
+    subgraph INFRA["5. Tầng Lưu trữ & Hạ tầng Triển khai"]
+        direction LR
+        PG[("PostgreSQL 16 (Neon Cloud / Docker pgvector)")]
+        MEM["Bộ nhớ Ngữ nghĩa & Dữ liệu Cô lập Đa tổ chức"]
+        DEPLOY["Hạ tầng (Vercel Edge+Serverless · Docker · GitHub Actions CI)"]
     end
 
-    L1 --> L5
-    L5 --> L2
-    L5 --> L3
-    L2 --> L3
-    L3 --> L4
-    L5 --> DB
-    L2 --> DB
-    L3 --> DB
-    INT --> DB
+    BIZ & CUST & PERS --> GW
+    GW --> GUARD --> GOV
+    GOV --> AI
+    GOV --> EXEC
+    EXEC --> CONN
+    EXEC --> VER
+    EXEC --> OBS
+    CONN & VER & OBS --> PG
+    AI -.-> MEM
+    MEM --- PG
 ```
+
+### Phân tách Trách nhiệm 5 Tầng Kiến trúc
+
+| Tầng kiến trúc | Vai trò & Trách nhiệm cốt lõi |
+| :--- | :--- |
+| **1. Trải nghiệm Người dùng** | Giao diện SPA thống nhất cho 3 không gian cô lập (`Business`, `Customer`, `Personal`), trình dựng quy trình kéo-thả trực quan, bảng Kanban và luồng cập nhật SSE thời gian thực. |
+| **2. Kiểm soát Vận hành & Bảo mật** | Xác thực JWT + Argon2id, kiểm tra phân quyền RBAC theo tổ chức/dự án, ẩn PII, phát hiện Prompt Injection, áp dụng chính sách rủi ro và cổng phê duyệt ràng buộc 7 yếu tố. |
+| **3. Trí tuệ AI & Điều phối Quy trình** | Nhóm 9 trợ lý AI phân tích yêu cầu và đề xuất sơ đồ DAG có giới hạn vòng lặp; bộ kiểm định 7 tầng niêm phong phiên bản bất biến trước khi giao cho Temporal hoặc Local Runner thực thi. |
+| **4. Tích hợp & Quản trị Dữ liệu** | Kết nối hệ thống ngoài có chống trùng lặp (`Idempotency-Key`, chữ ký Webhook HMAC-SHA256), đọc đối chiếu xác minh kết quả thực tế, ghi nhật ký kiểm toán chỉ thêm mới và tính SLA. |
+| **5. Lưu trữ & Hạ tầng** | Cơ sở dữ liệu PostgreSQL 16 (Neon Serverless trên Production hoặc pgvector trên Docker), bộ nhớ tri thức ngữ nghĩa có kiểm duyệt thăng hạng, tự động kiểm thử & triển khai qua Vercel và GitHub Actions. |
 
 ### Công nghệ sử dụng
 
