@@ -1,5 +1,5 @@
-# Ảnh đóng gói máy chủ API và tiến trình nền VADIRAS FLOW
-FROM python:3.11-slim
+# Ảnh đóng gói máy chủ API và tiến trình nền VADIRAS FLOW (Python 3.12 đồng bộ Vercel & CI)
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

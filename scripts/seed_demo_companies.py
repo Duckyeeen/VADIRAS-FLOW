@@ -26,18 +26,17 @@ try:
 except ImportError:
     pass
 
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
 from app.core.config import get_settings
+from app.db.session import create_engine_and_session_factory
 from data.seeds.demo_companies_seed import seed_demo_companies
 
 
 async def main() -> None:
-    url = os.getenv("DATABASE_URL") or get_settings().database_url
+    settings = get_settings()
+    url = settings.database_url
     if not url:
         raise SystemExit("Thiếu DATABASE_URL (đặt trong .env hoặc biến môi trường).")
-    engine = create_async_engine(url)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    engine, session_factory = create_engine_and_session_factory(url)
     try:
         async with session_factory() as session:
             summaries = await seed_demo_companies(session)
